@@ -292,8 +292,8 @@ class _StreamScreenState extends State<StreamScreen> {
                             // like it did nothing.
                             loading: streamProvider.isCapturingPhoto,
                             enabled:
-                                streamProvider.sessionState !=
-                                StreamSessionState.paused,
+                                streamProvider.sessionState ==
+                                StreamSessionState.streaming,
                             onPressed: () async {
                               unawaited(HapticFeedback.mediumImpact());
 
