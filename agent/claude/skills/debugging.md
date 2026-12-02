@@ -44,11 +44,11 @@ If `startRegistration()` opens Meta AI but the app never returns:
 
 | Error code | Meaning | Action |
 |------------|---------|--------|
-| `thermalCritical` | Device thermal state critical | Streaming pauses automatically. Wait for device to cool down. |
+| `thermalCritical` | Device thermal state critical | Keep the texture if paused. If iOS refused startup, wait for the glasses to cool before retrying. |
 | `thermalEmergency` | Legacy code; DAT 1.0 uses `deviceThermalEmergency` on both platforms | Stream stopped. Wait for cool down before retrying. |
 | `peakPowerShutdown` | Device exceeded peak power limit | On Android keep a paused session. On iOS wait before restarting. |
 | `batteryCritical` | Device battery critically low | Charge the glasses. Follow stream state on Android. |
-| `deviceThermalEmergency` / `devicePeakPowerShutdown` / `deviceBatteryCritical` | Device-session-level variants (the session itself went down, not just the stream) | Same actions as the stream-level variants; the plugin recreates the session on the next `startStreamSession()`. |
+| `deviceThermalEmergency` / `devicePeakPowerShutdown` / `deviceBatteryCritical` | Device-session-level variants (the session itself went down, not just the stream) | Clear the preview. When the glasses recover, start a new session. |
 | `deviceThermalCritical` | Device-session-level thermal warning — pauses like `thermalCritical`; the session stays up | Warn the user and keep rendering. Do not tear down. |
 | `datAppOnTheGlassesUpdateRequired` | The on-device DAT app needs updating before streaming can work | Call `MetaWearablesDat.openDATGlassesAppUpdate()` to bounce the user to Meta AI. |
 | `sessionEndedByDevice` | The device ended the session; the stream stops with it (**Android only**) | Tear the session down and let the user restart it. |

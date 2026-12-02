@@ -10,7 +10,7 @@ description: Diagnosing common DAT integration issues — registration failures,
 - **Android: permissions fail silently**: MainActivity must extend `FlutterFragmentActivity`, not `FlutterActivity`.
 - **Android: dependency resolution fails**: Verify `mavenCentral()`; DAT 1.0.x needs no token.
 - **Android: device not discovered**: `requestAndroidPermissions()` must be called and granted before any DAT call.
-- **thermalCritical / thermalEmergency error**: Device thermal limit reached; streaming pauses (critical) or stops (emergency). Use `deviceStateStream()` to react to `ThermalLevel.severe` *before* the stream gets killed. DAT 1.0 reports emergencies as `deviceThermalEmergency` on both platforms; `thermalEmergency` is a legacy code.
+- **thermalCritical / thermalEmergency error**: Heat can pause an active stream or prevent iOS startup. Follow the stream state. A thermal emergency stops the session. Use `deviceStateStream()` to react to `ThermalLevel.severe` *before* the stream gets killed. DAT 1.0 reports emergencies as `deviceThermalEmergency` on both platforms; `thermalEmergency` is a legacy code.
 - **batteryCritical / peakPowerShutdown**: Android can pause. On iOS the stream may fail to start. Follow the stream state.
 - **datAppOnTheGlassesUpdateRequired error**: The on-device DAT app needs updating before streaming can work. Call `MetaWearablesDat.openDATGlassesAppUpdate()` to bounce the user to Meta AI.
 - **hingesClosed**: On Android, keep the texture while paused. On iOS, clear the ended preview and allow a fresh start once the glasses are ready.

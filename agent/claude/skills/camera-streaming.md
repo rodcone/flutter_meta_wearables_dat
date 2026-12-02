@@ -15,7 +15,7 @@ final stateSub = MetaWearablesDat.streamSessionStateStream().listen((state) {
 
 final errorSub = MetaWearablesDat.streamSessionErrorStream().listen((error) {
   // StreamSessionError: code + message
-  if (error.isThermalCritical) { /* device overheating — stream paused */ }
+  if (error.isThermalCritical) { /* heat can pause streaming or prevent iOS startup; follow session state */ }
   if (error.isHingesClosed) { /* glasses folded */ }
   if (error.code == 'datAppOnTheGlassesUpdateRequired') {
     // On-device DAT app needs updating — bounce user to Meta AI

@@ -6,6 +6,7 @@ import com.meta.wearable.dat.camera.types.StreamState
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.view.TextureRegistry
 import kotlin.test.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -79,6 +80,35 @@ class AndroidAudioLifecycleTest {
             plugin.onMethodCall(MethodCall("startStreamSession", mapOf("audio" to false)), result)
             verify(result).error(eq("STREAM_ACTIVE"), anyString(), isNull())
             verifyNoInteractions(stream)
+        } finally { Dispatchers.resetMain() }
+    }
+
+    @Test fun `repeated start reuses a paused audio stream after the frame stall timeout`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val plugin = MetaWearablesDatPlugin()
+            field(plugin, "application").set(plugin, mock(Application::class.java))
+            field(plugin, "btPermissionsGranted").set(plugin, true)
+            field(plugin, "streamAudioEnabled").set(plugin, true)
+            val stream = mock(Stream::class.java)
+            `when`(stream.state).thenReturn(MutableStateFlow(StreamState.PAUSED))
+            field(plugin, "stream").set(plugin, stream)
+            val texture = mock(TextureRegistry.SurfaceTextureEntry::class.java)
+            `when`(texture.id()).thenReturn(42L)
+            field(plugin, "textureEntry").set(plugin, texture)
+
+            val frames = field(plugin, "frameProcessor").get(plugin) as FrameProcessor
+            frames.javaClass.getDeclaredField("lastArrivalNanos").apply {
+                isAccessible = true
+                setLong(frames, System.nanoTime() - 2_000_000_000L)
+            }
+
+            val result = mock(MethodChannel.Result::class.java)
+            plugin.onMethodCall(MethodCall("startStreamSession", mapOf("audio" to true)), result)
+
+            verify(result).success(42L)
+            verify(stream, never()).stop()
+            verify(texture, never()).release()
         } finally { Dispatchers.resetMain() }
     }
 

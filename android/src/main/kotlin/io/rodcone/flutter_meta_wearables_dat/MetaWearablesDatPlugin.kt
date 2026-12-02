@@ -1236,16 +1236,12 @@ class MetaWearablesDatPlugin :
                                             .STOPPING &&
                             st != com.meta.wearable.dat.camera.types.StreamState.CLOSED
             if (live) {
-                // A stream that delivered frames and then went quiet is stale
-                // even though its state says otherwise — see the frame
-                // watchdog. Returning the existing texture id here would report
-                // success and leave the app rendering a frozen frame, which is
-                // the one thing a restart is meant to fix. A stream that has not
-                // produced its first frame yet is starting up, not stalled, and
-                // keeps the fast path.
+                // As in the frame watchdog, a long gap is a stall only while
+                // STREAMING. A paused stream keeps its texture until it resumes.
                 val stats = frameProcessor.liveness()
                 val stalled =
-                        stats.hasArrived &&
+                        st == StreamState.STREAMING &&
+                                stats.hasArrived &&
                                 (stats.sinceArrivalNanos ?: 0L) >
                                         frameStallTimeoutMs * 1_000_000L
                 if (deviceId != pinnedDeviceId) {
