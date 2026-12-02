@@ -1,5 +1,7 @@
 ## 1.1.0
 
+- Pin core and mock to exactly the same package version when using the companion. CocoaPods now requires its matching core pod. Mixing SDK binaries on iOS can prevent app launch.
+
 - Upgrade the vendored iOS MockDeviceKit and Android mock-device dependency to DAT 1.1.0 in lockstep with the core plugin. Mock initialization now checks the host’s old crash-reporting opt-out before accessing DAT. Set the combined analytics opt-out to true if the plugin reports `DAT_PRIVACY_MIGRATION_REQUIRED`.
 
 ## 1.0.1

@@ -218,12 +218,7 @@ Before tagging, confirm:
    - `ios/flutter_meta_wearables_dat.podspec` (`s.version`)
    - `flutter_meta_wearables_dat_mock_device/pubspec.yaml`
    - `flutter_meta_wearables_dat_mock_device/ios/flutter_meta_wearables_dat_mock_device.podspec` (`s.version`)
-2. **The install snippets admit the new version.** `README.md`, `AGENTS.md`,
-   `flutter_meta_wearables_dat_mock_device/README.md` and the `agent/` rule
-   files all carry `flutter_meta_wearables_dat: ^<x>.<y>.0` blocks. A caret on
-   a `0.x` version excludes the next minor, so a minor bump must update them or
-   the docs install a release without the new API. Patch bumps need no change.
-   The `versions-in-sync` CI job enforces this.
+2. **Update mock installation pins on every release.** Pin the core and mock packages to the same exact version in paired examples, including the consumer `agent/` files. Core-only installs can use a compatible caret. The `versions-in-sync` CI job checks both forms.
 3. **If this release bumps the DAT SDK:** all three iOS xcframeworks are updated (`MWDATCore` + `MWDATCamera` in the core plugin **and** `MWDATMockDevice` in the mock add-on), `./scripts/thin-xcframeworks.sh` has been run, and both Android `ext.mwdat_version` values match.
 4. **Both `CHANGELOG.md` files have a `## <new-version>` entry.** The publish workflow's `github-release` job extracts these for the GitHub release notes — missing entries produce an empty release body.
 5. **Both packages are clean locally:**

@@ -20,7 +20,7 @@ the binary and skip the matching Info.plist usage strings.
   s.dependency 'Flutter'
   # Transitive access to MWDATCore.xcframework (vendored by the core plugin)
   # — needed for MWDATCore.Permission / MWDATCore.PermissionStatus types.
-  s.dependency 'flutter_meta_wearables_dat'
+  s.dependency 'flutter_meta_wearables_dat', s.version.to_s
   s.platform = :ios, '17.2'
   s.static_framework = true
   s.vendored_frameworks = [

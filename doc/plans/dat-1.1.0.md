@@ -81,6 +81,8 @@ Analyze core, mock and example, run all three Dart test suites, native iOS lifec
 - The maintainer retained package version 1.1.0 and selected pre-initialization protection for old crash-reporting opt-outs. Both the core and mock entry points must reject SDK access if the old flag is true and the combined opt-out does not preserve it. Valid opt-outs and hosts using default settings continue normally. Only plugin-managed initialization is covered. Verify the legacy-only, conflicting, migrated and default configurations independently.
 - For manual privacy QA, start each platform's example with only the old crash opt-out enabled. Call either the core or mock plugin first. Expect `DAT_PRIVACY_MIGRATION_REQUIRED` and no registration or camera launch. Set the combined opt-out to true, rebuild, and repeat registration or mock pairing. A host that initializes native DAT separately must also migrate its configuration.
 
+- The maintainer selected exact core/mock pins in mock install instructions and the companion podspec. Mixing prebuilt SDKs can prevent iOS launch. Previously published mock versions cannot enforce a constraint on newer core versions, particularly with SwiftPM path packages. Apps using the companion must update both direct pins together.
+
 ## Local verification
 
 - Core, companion and example passed static analysis. All 47 Flutter tests passed (30 core, 4 mock, 13 example), including registration refusal and subsequent registration, Android pause and resume with the same texture, and session-level shutdown.

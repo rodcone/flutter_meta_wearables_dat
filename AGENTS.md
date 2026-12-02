@@ -539,9 +539,11 @@ Develop and test without physical Meta glasses. Mock support lives in the option
 ```yaml
 # pubspec.yaml — add only in dev/staging configs
 dependencies:
-  flutter_meta_wearables_dat: ^1.1.0
-  flutter_meta_wearables_dat_mock_device: ^1.1.0
+  flutter_meta_wearables_dat: 1.1.0
+  flutter_meta_wearables_dat_mock_device: 1.1.0
 ```
+
+Pin both packages to the same exact version and upgrade them together. Mixed iOS framework versions are unsupported and can prevent the app from launching.
 
 ```dart
 import 'package:flutter_meta_wearables_dat/flutter_meta_wearables_dat.dart';
