@@ -9,8 +9,6 @@ import MachO
 import UIKit
 
 /// Errors raised while preparing the Airship transport for standalone photo capture.
-///
-/// @Unpublishable
 public enum AirshipError : Int, Error, Sendable {
 
     case setupError
@@ -74,8 +72,6 @@ extension AirshipError : RawRepresentable {
 }
 
 /// Metadata and local delivery state for a file received through the Airship transport.
-///
-/// @Unpublishable
 public struct AirshipFileRecord : Sendable {
 
     public let uuid: UUID
@@ -99,8 +95,6 @@ public struct AirshipFileRecord : Sendable {
 ///
 /// Most applications should use `Camera.photo` instead of interacting with this transport object
 /// directly.
-///
-/// @Unpublishable
 final public class AirshipSession : Sendable {
 
     final public var fileRecordPublisher: any MWDATCore.Announcer<MWDATCore.AirshipFileRecord> { get }
@@ -115,8 +109,6 @@ final public class AirshipSession : Sendable {
 }
 
 /// The lifecycle state of a photo transfer received through the Airship transport.
-///
-/// @Unpublishable
 public enum AirshipTransferStatus : Sendable {
 
     case inProgress
@@ -201,7 +193,7 @@ public struct AnyAsyncSequence<Element> : AsyncSequence, Sendable {
         public mutating func next() async -> Element?
 
         /// The type of failure produced by iteration.
-        @available(iOS 18.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, macOS 15.0, *)
+        @available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *)
         public typealias __AsyncIteratorProtocol_Failure = Never
     }
 
@@ -210,7 +202,7 @@ public struct AnyAsyncSequence<Element> : AsyncSequence, Sendable {
     public typealias AsyncIterator = MWDATCore.AnyAsyncSequence<Element>.AnyAsyncIterator
 
     /// The type of errors produced when iteration over the sequence fails.
-    @available(iOS 18.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, macOS 15.0, *)
+    @available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *)
     public typealias __AsyncSequence_Failure = Never
 }
 
@@ -591,7 +583,8 @@ public protocol DeviceSelector : Sendable {
 /// 2. Observe ``statePublisher`` or ``stateStream()`` for state changes
 /// 3. Call ``start()`` to connect
 /// 4. Attach capabilities (e.g., `addCamera()`)
-/// 5. Call ``stop()`` to disconnect (cascades to all attached capabilities)
+/// 5. Optionally call ``pause()`` and ``resume()`` to temporarily suspend the session
+/// 6. Call ``stop()`` to disconnect (cascades to all attached capabilities)
 ///
 /// Sessions are not reusable — after a session reaches ``DeviceSessionState/stopped``,
 /// create a new session via the factory.
@@ -631,6 +624,32 @@ final public class DeviceSession : Sendable {
     /// - Throws: ``DeviceSessionError/noEligibleDevice`` if the device is unavailable, incompatible, or disconnected.
     /// - Throws: ``DeviceSessionError/sessionAlreadyStopped`` if the session has already been stopped.
     final public func start() throws(MWDATCore.DeviceSessionError)
+
+    /// Pauses the active session, temporarily suspending device interactions.
+    ///
+    /// This is a sync fire-and-forget call. Observe ``statePublisher`` or ``stateStream()``
+    /// for the transition from ``DeviceSessionState/started`` to ``DeviceSessionState/paused``.
+    /// Calling pause on a session that is not in ``DeviceSessionState/started`` is a no-op.
+    ///
+    /// The state changes only when the device confirms the request, not when this method returns.
+    /// Wait until the state is ``DeviceSessionState/paused`` before calling ``resume()``; a
+    /// ``resume()`` call made before that transition is observed is ignored.
+    ///
+    /// - SeeAlso: ``resume()`` to resume a paused session.
+    final public func pause()
+
+    /// Resumes a previously paused session, restoring device interactions.
+    ///
+    /// This is a sync fire-and-forget call. Observe ``statePublisher`` or ``stateStream()``
+    /// for the transition from ``DeviceSessionState/paused`` to ``DeviceSessionState/started``.
+    /// Calling resume on a session that is not in ``DeviceSessionState/paused`` is a no-op.
+    ///
+    /// The state changes only when the device confirms the request, not when this method returns.
+    /// Wait until the state is ``DeviceSessionState/started`` before calling ``pause()`` again; a
+    /// ``pause()`` call made before that transition is observed is ignored.
+    ///
+    /// - SeeAlso: ``pause()`` to pause an active session.
+    final public func resume()
 
     /// Stops the session, disconnecting from the device and cascading stop to all attached capabilities.
     ///
@@ -705,6 +724,9 @@ public enum DeviceSessionError : MWDATCore.DatError, Equatable {
     /// The app and glasses use versions outside the recommended compatibility range. Your app may show a rate-limited suggestion to update the app, but should otherwise continue normally.
     case dwaOutOfStuRange
 
+    /// The app is not registered with Meta AI.
+    case notRegistered
+
     /// A description of the error for debugging and logging.
     public var description: String { get }
 
@@ -734,7 +756,8 @@ public enum DeviceSessionError : MWDATCore.DatError, Equatable {
     /// The session is connected and active.
     case started
 
-    /// The session is temporarily paused (device-initiated, e.g. cap-touch).
+    /// The session is temporarily paused, either by ``DeviceSession/pause()`` or by the device
+    /// (e.g. a touchpad tap). Call ``DeviceSession/resume()`` to return to ``started``.
     case paused
 
     /// The session is stopping and cleaning up resources.
@@ -1059,8 +1082,6 @@ extension HingeState : BitwiseCopyable {
 ///     }
 /// }
 /// ```
-///
-/// @Unpublishable
 public struct LaunchApp : MWDATCore.VoiceInvocation {
 
     public let responseHandle: any MWDATCore.ResponseHandle
@@ -1174,7 +1195,6 @@ public actor ListenerTokenBag {
     ///
     /// - SeeAlso: ``SerialExecutor``
     /// - SeeAlso: ``TaskExecutor``
-    @available(iOS 13.0, tvOS 13.0, watchOS 6.0, macOS 10.15, *)
     nonisolated final public var unownedExecutor: UnownedSerialExecutor { get }
 }
 
@@ -1398,6 +1418,12 @@ extension ObjC_Compatibility : BitwiseCopyable {
     @objc(start:) final public func start(_ error: NSErrorPointer = nil)
 
     @objc(startAndWaitUntilReadyWithCompletionHandler:) final public func startAndWaitUntilReady(completionHandler: @escaping @Sendable (NSError?) -> Void)
+
+    /// Pauses the active session.
+    @objc final public func pause()
+
+    /// Resumes a paused session.
+    @objc final public func resume()
 
     @objc final public func stop()
 
@@ -1959,6 +1985,9 @@ extension PermissionStatus : Hashable {
     /// An unknown error occurred during the registration process.
     case unknown
 
+    /// The app is not authorized to register with Meta Wearables.
+    case unauthorized
+
     /// A human-readable description of the error suitable for logging, debugging,
     /// and display to developers. This should return the English version of the error.
     public var description: String { get }
@@ -2028,6 +2057,13 @@ extension RegistrationError : RawRepresentable {
 /// confirmation or education UI before calling ``continueRegistration()``. Applications that do
 /// not need an intermediate UI can call ``continueRegistration()`` immediately.
 ///
+/// The SDK delivers this request through
+/// ``WearablesInterface/handleUrl(_:onRegistrationRequest:)`` when your iOS app receives
+/// `mwaDatAction=beginRegistration`. Continuing or cancelling returns the user to the Meta AI
+/// app by default. Use ``cancelRegistration(returnToMetaAI:)`` with `false` to cancel locally.
+/// Registration started by ``WearablesInterface/startRegistration()`` finishes through a
+/// callback and leaves the user in your iOS app.
+///
 /// A request is single-use. After either decision method is called, subsequent calls throw
 /// ``RegistrationRequestError/alreadyHandled``.
 final public class RegistrationRequest : Sendable {
@@ -2035,15 +2071,44 @@ final public class RegistrationRequest : Sendable {
     /// The identifier created by Meta AI for this registration attempt.
     final public let flowID: String
 
-    /// The version of the MWA-initiated registration protocol used by this request.
+    /// The version of the Meta AI-initiated registration protocol used by this request.
     final public let protocolVersion: Int
 
-    /// Accepts the request, prepares the application's secure registration state and attestation,
-    /// and returns control to Meta AI to finish registration.
+    /// Accepts the request and returns to the Meta AI app to finish registration.
+    ///
+    /// Returns the user to the Meta AI app for final validation and registration completion.
+    /// Returning from this method does not mean the Meta AI app has completed that validation.
+    ///
+    /// - Throws: ``RegistrationRequestError`` if the request has already been handled or
+    ///   registration could not be prepared or returned to the Meta AI app.
     final public func continueRegistration() async throws(MWDATCore.RegistrationRequestError)
 
-    /// Declines the request and returns a cancellation response to Meta AI.
+    /// Declines the request and returns to the Meta AI app.
+    ///
+    /// Equivalent to calling ``cancelRegistration(returnToMetaAI:)`` with `true`. Use this
+    /// method when the user explicitly cancels registration. For setup failures, present a
+    /// warning and let the user choose whether to return to Meta AI before cancelling.
+    ///
+    /// - Throws: ``RegistrationRequestError`` if the request has already been handled or
+    ///   could not be cancelled.
     final public func cancelRegistration() async throws(MWDATCore.RegistrationRequestError)
+
+    /// Declines the request with optional navigation to the Meta AI app.
+    ///
+    /// User-initiated cancellation should return to Meta AI. If setup prevents registration,
+    /// show a warning explaining the problem and ask whether to open Meta AI, for example in a
+    /// confirmation modal. Pass `true` only after that user action allows navigation; pass
+    /// `false` if the user dismisses the warning or chooses to stay in your app.
+    ///
+    /// Make this choice before calling either decision method. A request remains single-use
+    /// even if continuing or cancelling throws an error. Existing registration is preserved.
+    ///
+    /// - Parameter returnToMetaAI: `true` sends a cancellation response and opens Meta AI.
+    ///   `false` cancels locally, keeping the user in your app without sending a response.
+    ///   The parameterless ``cancelRegistration()`` defaults to returning to Meta AI.
+    /// - Throws: ``RegistrationRequestError`` if the request has already been handled or
+    ///   could not be cancelled.
+    final public func cancelRegistration(returnToMetaAI: Bool) async throws(MWDATCore.RegistrationRequestError)
 
     @objc deinit
 }
@@ -2069,7 +2134,7 @@ final public class RegistrationRequest : Sendable {
     /// Registration preparation failed.
     case registrationFailed
 
-    /// Cancellation could not be returned to Meta AI.
+    /// The registration request could not be cancelled.
     case cancellationFailed
 
     /// A human-readable description of the error suitable for logging, debugging,
@@ -2202,8 +2267,6 @@ extension RegistrationState : BitwiseCopyable {
 /// This protocol provides strong coupling between a ``VoiceInvocation`` and its response, ensuring
 /// that responses can only be sent for the specific invocation they're associated with. The handle
 /// also tracks response delivery status and prevents duplicate responses.
-///
-/// @Unpublishable
 public protocol ResponseHandle : Sendable {
 
     /// Sends a successful response for the associated action.
@@ -2396,8 +2459,6 @@ extension UnregistrationError : RawRepresentable {
 ///
 /// - SeeAlso: ``LaunchApp``
 /// - SeeAlso: ``VoiceInvocationsStream``
-///
-/// @Unpublishable
 public protocol VoiceInvocation : Sendable {
 }
 
@@ -2407,8 +2468,6 @@ public protocol VoiceInvocation : Sendable {
 /// Surfaced through ``VoiceInvocationsStream/errorPublisher`` and thrown from
 /// ``VoiceInvocationsStream/start(deviceIdentifier:)``. Inspect the specific case to decide whether
 /// to retry, reconnect, or surface a message to the user.
-///
-/// @Unpublishable
 public enum VoiceInvocationError : MWDATCore.DatError, Equatable {
 
     /// No connected device matched the requested identifier.
@@ -2513,8 +2572,6 @@ extension VoiceInvocationError : Hashable {
 ///
 /// - SeeAlso: ``VoiceInvocation``
 /// - SeeAlso: ``ResponseHandle``
-///
-/// @Unpublishable
 @MainActor final public class VoiceInvocationsStream {
 
     /// Publishes voice invocations as they arrive from the connected device.
@@ -2588,28 +2645,28 @@ public enum Wearables {
 @objc(MWDATWearablesError) public enum WearablesError : Int, MWDATCore.DatError {
 
     /// An unexpected internal error occurred during configuration.
-    case internalError = 0
+    case internalError
 
     /// The Device Access Toolkit has already been configured.
-    case alreadyConfigured = 1
+    case alreadyConfigured
 
     /// The app bundle configuration is invalid for an unspecified reason.
-    case configurationError = 2
+    case configurationError
 
     /// The app bundle's Info.plist dictionary is unavailable.
-    case missingInfoDictionary = 3
+    case missingInfoDictionary
 
     /// The app bundle does not provide a nonempty string for `CFBundleIdentifier`.
-    case missingBundleIdentifier = 4
+    case missingBundleIdentifier
 
     /// The app name could not be read from `CFBundleDisplayName` or `CFBundleName`.
-    case missingAppName = 5
+    case missingAppName
 
     /// The app bundle does not provide a nonempty string for `CFBundleShortVersionString`.
-    case missingAppVersion = 6
+    case missingAppVersion
 
     /// The app bundle does not provide a nonempty string for `CFBundleVersion`.
-    case missingBuildNumber = 7
+    case missingBuildNumber
 
     /// A human-readable description of the error suitable for logging, debugging,
     /// and display to developers. This should return the English version of the error.
@@ -2764,7 +2821,13 @@ public protocol WearablesInterface : Sendable {
     ///
     /// This method opens the Meta AI app where the user completes the registration flow.
     /// After the user completes the flow in the Meta AI app, your app will receive a callback
-    /// URL that must be passed to ``handleUrl(_:)`` to complete the registration.
+    /// URL with `metaWearablesAction=register` that must be passed to ``handleUrl(_:)`` to
+    /// complete registration. On success, the user remains in your iOS app; handling this
+    /// callback does not open the Meta AI app again.
+    ///
+    /// This app-initiated flow differs from a request initiated in the Meta AI app, which
+    /// arrives with `mwaDatAction=beginRegistration` and is handled by
+    /// ``handleUrl(_:onRegistrationRequest:)``.
     ///
     /// The ``registrationState`` property will be updated throughout the registration process.
     ///
@@ -2786,21 +2849,42 @@ public protocol WearablesInterface : Sendable {
     /// 2. Implement URL handling in your app delegate or scene delegate
     /// 3. Call this method with the received URL
     ///
+    /// ## Registration URL States
+    /// A callback with `metaWearablesAction=register` completes registration started by
+    /// ``startRegistration()``. On success, ``registrationState`` becomes `.registered` and
+    /// the user stays in your iOS app without returning to the Meta AI app.
+    ///
+    /// A URL with `mwaDatAction=beginRegistration` instead represents a pending request
+    /// initiated in the Meta AI app. Use ``handleUrl(_:onRegistrationRequest:)`` for that
+    /// state; this overload throws a registration error because it cannot deliver the request.
+    ///
     /// - Parameter url: The incoming URL to handle.
     /// - Returns: `true` if the URL was handled by the Wearables Device Access Toolkit, `false` if it's not relevant to the Wearables Device Access Toolkit.
     /// - Throws: ``WearablesHandleURLError`` if there is an error processing a relevant URL or this
-    ///   overload receives an MWA registration request without a request callback.
+    ///   overload receives a Meta AI-initiated registration request without a request callback.
     func handleUrl(_ url: URL) async throws(MWDATCore.WearablesHandleURLError) -> Bool
 
     /// Handles incoming URLs and delivers registration requests initiated by the Meta AI app.
     ///
-    /// Use this overload when forwarding URLs that may contain an MWA-initiated registration
-    /// request. The callback receives a single-use ``RegistrationRequest`` that the application
-    /// can continue or cancel. The callback is invoked only for the URL passed to this call.
+    /// Use this overload when forwarding URLs that may contain a Meta AI-initiated registration
+    /// request with `mwaDatAction=beginRegistration`. The callback receives a single-use
+    /// ``RegistrationRequest`` that the application can continue or cancel. The callback is
+    /// invoked only for the URL passed to this call. Receiving a request does not register your app.
+    ///
+    /// Calling ``RegistrationRequest/continueRegistration()`` returns the user to the Meta AI
+    /// app for final validation and completion.
+    /// Calling ``RegistrationRequest/cancelRegistration()`` returns the user to Meta AI
+    /// without registering. For a setup failure, show a warning and obtain the user's choice
+    /// before opening Meta AI. Use ``RegistrationRequest/cancelRegistration(returnToMetaAI:)``
+    /// with `false` to cancel locally when the user chooses to stay in your app.
+    ///
+    /// This overload also handles the `metaWearablesAction=register` callback from
+    /// ``startRegistration()``. That callback completes registration without invoking the
+    /// request callback or opening the Meta AI app again, so the user stays in your iOS app.
     ///
     /// - Parameters:
     ///   - url: The incoming URL to handle.
-    ///   - callback: The callback to execute if the URL contains an MWA registration request.
+    ///   - callback: The callback to execute if the URL contains a Meta AI-initiated registration request.
     /// - Returns: `true` if the URL was handled by the Wearables Device Access Toolkit, `false` if it
     ///   is not relevant to the Wearables Device Access Toolkit.
     /// - Throws: ``WearablesHandleURLError`` if there is an error processing a relevant URL.
@@ -2877,6 +2961,7 @@ public protocol WearablesInterface : Sendable {
     ///
     /// - Parameter deviceSelector: The selector that determines which device to connect to.
     /// - Returns: A new ``DeviceSession``.
+    /// - Throws: ``DeviceSessionError/notRegistered`` if the app is not registered.
     /// - Throws: ``DeviceSessionError/noEligibleDevice`` if no device is resolved by the selector.
     /// - Throws: ``DeviceSessionError/sessionAlreadyExists`` if an active session already exists for this device.
     func createSession(deviceSelector: any MWDATCore.DeviceSelector) throws(MWDATCore.DeviceSessionError) -> MWDATCore.DeviceSession
@@ -2886,13 +2971,25 @@ extension WearablesInterface {
 
     /// Handles incoming URLs and delivers registration requests initiated by the Meta AI app.
     ///
-    /// Use this overload when forwarding URLs that may contain an MWA-initiated registration
-    /// request. The callback receives a single-use ``RegistrationRequest`` that the application
-    /// can continue or cancel. The callback is invoked only for the URL passed to this call.
+    /// Use this overload when forwarding URLs that may contain a Meta AI-initiated registration
+    /// request with `mwaDatAction=beginRegistration`. The callback receives a single-use
+    /// ``RegistrationRequest`` that the application can continue or cancel. The callback is
+    /// invoked only for the URL passed to this call. Receiving a request does not register your app.
+    ///
+    /// Calling ``RegistrationRequest/continueRegistration()`` returns the user to the Meta AI
+    /// app for final validation and completion.
+    /// Calling ``RegistrationRequest/cancelRegistration()`` returns the user to Meta AI
+    /// without registering. For a setup failure, show a warning and obtain the user's choice
+    /// before opening Meta AI. Use ``RegistrationRequest/cancelRegistration(returnToMetaAI:)``
+    /// with `false` to cancel locally when the user chooses to stay in your app.
+    ///
+    /// This overload also handles the `metaWearablesAction=register` callback from
+    /// ``startRegistration()``. That callback completes registration without invoking the
+    /// request callback or opening the Meta AI app again, so the user stays in your iOS app.
     ///
     /// - Parameters:
     ///   - url: The incoming URL to handle.
-    ///   - callback: The callback to execute if the URL contains an MWA registration request.
+    ///   - callback: The callback to execute if the URL contains a Meta AI-initiated registration request.
     /// - Returns: `true` if the URL was handled by the Wearables Device Access Toolkit, `false` if it
     ///   is not relevant to the Wearables Device Access Toolkit.
     /// - Throws: ``WearablesHandleURLError`` if there is an error processing a relevant URL.
@@ -2906,54 +3003,6 @@ extension WearablesInterface {
 
     /// Creates an ``AsyncStream`` for observing device list changes.
     public func devicesStream() -> AsyncStream<[MWDATCore.DeviceIdentifier]>
-}
-
-/// A handle to an in-flight WiFi Aware pairing: the code to show the user, the device it belongs
-/// to, and the two ways to resolve it. Both actions are bound to this specific pairing, so a host
-/// juggling more than one device resolves each independently.
-///
-/// ``confirm()`` and ``cancel()`` are idempotent and become no-ops once the pairing has ended.
-public struct WiFiAwarePairingHandle : Sendable {
-
-    /// Identifier of the device being paired.
-    public let deviceIdentifier: MWDATCore.DeviceIdentifier
-
-    /// The pairing code to present to the user.
-    public let pairingCode: String
-
-    /// Proceed with pairing once the user has seen the code and accepted: the system pairing flow is
-    /// launched.
-    @MainActor public func confirm()
-
-    /// Decline pairing: the connection falls back to SoftAP.
-    @MainActor public func cancel()
-}
-
-/// Outcome of a WiFi Aware pairing attempt.
-public enum WiFiAwarePairingResult : Sendable, Equatable {
-
-    case succeeded(MWDATCore.DeviceIdentifier)
-
-    case failed(MWDATCore.DeviceIdentifier)
-
-    case cancelled(MWDATCore.DeviceIdentifier)
-
-    /// Returns a Boolean value indicating whether two values are equal.
-    ///
-    /// Equality is the inverse of inequality. For any values `a` and `b`,
-    /// `a == b` implies that `a != b` is `false`.
-    ///
-    /// - Parameters:
-    ///   - lhs: A value to compare.
-    ///   - rhs: Another value to compare.
-    public static func == (a: MWDATCore.WiFiAwarePairingResult, b: MWDATCore.WiFiAwarePairingResult) -> Bool
-}
-
-public enum WiFiAwarePairingState : Sendable {
-
-    case awaitingConfirmation(handle: MWDATCore.WiFiAwarePairingHandle)
-
-    case finished(result: MWDATCore.WiFiAwarePairingResult)
 }
 
 @objc extension NSNotification {

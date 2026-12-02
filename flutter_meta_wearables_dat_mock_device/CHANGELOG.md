@@ -1,3 +1,7 @@
+## 1.1.0
+
+- Upgrade the vendored iOS MockDeviceKit and Android mock-device dependency to DAT 1.1.0 in lockstep with the core plugin. Existing Flutter mock configuration, pairing and camera APIs keep their signatures.
+
 ## 1.0.1
 
 - Upgrade MockDeviceKit to DAT 1.0.1 on iOS and Android, in lockstep with the core plugin. No mock Dart API changes.

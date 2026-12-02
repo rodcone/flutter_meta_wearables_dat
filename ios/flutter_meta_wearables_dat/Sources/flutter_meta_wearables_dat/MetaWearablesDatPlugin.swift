@@ -542,6 +542,8 @@ public class MetaWearablesDatPlugin: NSObject, FlutterPlugin {
           errorMessage = "Meta AI app is not installed. Please install it to proceed with registration."
         case .networkUnavailable:
           errorMessage = "Network connection is unavailable. Please check your internet connection and try again."
+        case .unauthorized:
+          errorMessage = "This app is not authorized to register with Meta Wearables."
         case .unknown:
           errorMessage = "An unknown error occurred during registration."
         @unknown default:

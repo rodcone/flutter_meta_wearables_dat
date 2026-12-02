@@ -11,9 +11,9 @@ description: Diagnosing common DAT integration issues — registration failures,
 - **Android: dependency resolution fails**: Verify `mavenCentral()`; DAT 1.0.x needs no token.
 - **Android: device not discovered**: `requestAndroidPermissions()` must be called and granted before any DAT call.
 - **thermalCritical / thermalEmergency error**: Device thermal limit reached; streaming pauses (critical) or stops (emergency). Use `deviceStateStream()` to react to `ThermalLevel.severe` *before* the stream gets killed. DAT 1.0 reports emergencies as `deviceThermalEmergency` on both platforms; `thermalEmergency` is a legacy code.
-- **batteryCritical / peakPowerShutdown error**: Glasses ran out of power or hit a peak-power limit; stream stopped.
+- **batteryCritical / peakPowerShutdown**: Android can pause. On iOS the stream may fail to start. Follow the stream state.
 - **datAppOnTheGlassesUpdateRequired error**: The on-device DAT app needs updating before streaming can work. Call `MetaWearablesDat.openDATGlassesAppUpdate()` to bounce the user to Meta AI.
-- **hingesClosed error**: Closed hinges; some device/firmware combinations also emit it on removal. Removal alone does not always stop streaming. When this error occurs, tear the session down (clear textureId + streaming flag, or the `Texture` freezes on its last frame) and let the user restart once the glasses are ready; the SDK does not auto-resume.
+- **hingesClosed**: On Android, keep the texture while paused. On iOS, clear the ended preview and allow a fresh start once the glasses are ready.
 
 ## Glasses restart
 1. Power switch OFF → Hold capture button → Power switch ON → Release when LED turns red

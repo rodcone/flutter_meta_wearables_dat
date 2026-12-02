@@ -78,8 +78,7 @@ class _StreamScreenState extends State<StreamScreen> {
               Expanded(
                 child: Text(
                   isHingesClosed
-                      ? 'Streaming stopped — put your glasses back on, '
-                            'then press Start.'
+                      ? 'Open your glasses and put them back on.'
                       : error.message,
                 ),
               ),
@@ -292,6 +291,9 @@ class _StreamScreenState extends State<StreamScreen> {
                             // sheet can open — without this the tap looks
                             // like it did nothing.
                             loading: streamProvider.isCapturingPhoto,
+                            enabled:
+                                streamProvider.sessionState !=
+                                StreamSessionState.paused,
                             onPressed: () async {
                               unawaited(HapticFeedback.mediumImpact());
 

@@ -39,7 +39,7 @@ ROOT="$(git rev-parse --show-toplevel)"
 IOS="$ROOT/doc/ios/meta-wearables-dat-ios"
 CORE="$ROOT/ios/flutter_meta_wearables_dat/Frameworks"
 MOCK="$ROOT/flutter_meta_wearables_dat_mock_device/ios/flutter_meta_wearables_dat_mock_device/Frameworks"
-VERSION=1.0.1 # Set the explicitly selected DAT version.
+VERSION=1.1.0 # Set the explicitly selected DAT version.
 STAGE="$(mktemp -d)"
 git -C "$IOS" fetch --tags
 git -C "$IOS" archive "$VERSION" \
@@ -147,10 +147,10 @@ Update the version in **both** `build.gradle` files (each plugin owns its own `e
 
 ```groovy
 // android/build.gradle (core)
-ext.mwdat_version = "1.0.1"  // mwdat-core, mwdat-camera
+ext.mwdat_version = "1.1.0"  // mwdat-core, mwdat-camera
 
 // flutter_meta_wearables_dat_mock_device/android/build.gradle
-ext.mwdat_version = "1.0.1"  // mwdat-mockdevice
+ext.mwdat_version = "1.1.0"  // mwdat-mockdevice
 ```
 
 Keep the two values in sync — mixing versions across the two plugins risks ABI breakage at runtime.

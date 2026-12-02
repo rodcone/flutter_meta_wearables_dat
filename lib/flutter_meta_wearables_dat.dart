@@ -158,9 +158,12 @@ class StreamSessionError {
   /// `thermalCritical`, `peakPowerShutdown`, `batteryCritical`.
   /// iOS also exposes `deviceNotFound`. `audioStreamingError` reports iOS SDK
   /// audio errors or Android audio collector failures (optional audio is enabled
-  /// with `startStreamSession(null, audio: true)`). DAT 1.0 maps iOS
-  /// `thermalHot`, `batteryLow`, and `peakPowerLimit` to the existing
-  /// cross-platform codes above.
+  /// with `startStreamSession(null, audio: true)`). On Android, a device pause
+  /// can emit `hingesClosed`, `thermalCritical`, `batteryCritical` or
+  /// `peakPowerShutdown`. Keep the texture while the stream state is
+  /// [StreamSessionState.paused]. On iOS, heat, low battery or peak power
+  /// can also prevent startup. Observe [MetaWearablesDat.streamSessionStateStream]
+  /// to distinguish a pause from a stopped stream.
   /// The legacy `thermalEmergency` code is no longer emitted by DAT 1.0;
   /// thermal emergencies arrive as `deviceThermalEmergency` on both platforms.
   ///
@@ -169,7 +172,7 @@ class StreamSessionError {
   ///
   /// **Device-session codes** (originate from the SDK's `DeviceSessionError`,
   /// surfaced on the same channel so consumers don't need a second
-  /// subscription): `noEligibleDevice`, `sessionAlreadyStopped`,
+  /// subscription): `notRegistered`, `noEligibleDevice`, `sessionAlreadyStopped`,
   /// `sessionAlreadyExists`, `sessionIdle`, `capabilityAlreadyActive`,
   /// `capabilityNotFound`, `unexpectedError`, `deviceThermalCritical`,
   /// `deviceThermalEmergency`, `devicePeakPowerShutdown`,
@@ -216,9 +219,9 @@ class StreamSessionError {
   ///
   /// Folding the glasses can raise this error. Removing them can also raise it
   /// on some device/firmware combinations, but removal does not always stop
-  /// streaming. When this error is emitted, clear the ended session's preview
-  /// and start a new session once the glasses are ready; do not expect automatic
-  /// resumption.
+  /// streaming. On Android this can explain a [StreamSessionState.paused]
+  /// stream. Keep its texture until it stops. An ended session needs a new
+  /// start after the glasses are ready.
   bool get isHingesClosed => code == 'hingesClosed';
 
   /// Returns true if camera permission was denied.
@@ -771,7 +774,10 @@ class MetaWearablesDat {
     return MetaWearablesDatPlatform.instance.getCameraPermissionStatus();
   }
 
-  /// Starts the registration process.
+  /// Starts the registration process. Observe [registrationStateStream] for
+  /// completion. An unauthorized app cannot open the Meta AI registration
+  /// flow. iOS rejects this call with a `REGISTRATION_ERROR` platform error.
+  /// Android reports the refusal asynchronously on [registrationStateStream].
   static Future<bool> startRegistration() {
     return MetaWearablesDatPlatform.instance.startRegistration();
   }
@@ -784,11 +790,15 @@ class MetaWearablesDat {
   /// Starts the unregistration (disconnect) process.
   /// Opens the Meta AI app where the user completes the flow; the callback
   /// URL must be passed to [handleUrl] to complete unregistration.
+  /// Unregistering stops all active device sessions. Register again before
+  /// starting a fresh stream.
   static Future<bool> disconnect() {
     return MetaWearablesDatPlatform.instance.disconnect();
   }
 
-  /// Starts a stream session.
+  /// Starts a stream session after [RegistrationState.registered].
+  /// Creating a device session before registration emits `notRegistered` on
+  /// [streamSessionErrorStream] and fails this call.
   ///
   /// Pass a [WearableDevice.id] (from [getDevices]) as [deviceId] to stream
   /// from that specific pair; pass `null` to let the SDK auto-select the
@@ -885,10 +895,9 @@ class MetaWearablesDat {
   /// report capture failure differently:
   /// - Android: `deviceDisconnected`, `notStreaming`, `captureInProgress`,
   ///   `captureFailed` (from the SDK's typed `CaptureError`).
-  /// - iOS: `photoCaptureFailed` — reported by the SDK, usually within
-  ///   milliseconds, and typically means the glasses are out of storage.
-  ///   `photoCaptureTimeout` is the backstop for a capture that is accepted and
-  ///   then goes silent, so this `Future` always resolves.
+  /// - iOS: `photoCaptureFailed` includes a capture for which the SDK
+  ///   received no photo within 10 seconds. `photoCaptureTimeout` is the
+  ///   plugin's separate 15-second backstop if the SDK sends no result.
   ///
   /// Capture failures surface only here, never on [streamSessionErrorStream] —
   /// on both platforms.
@@ -992,6 +1001,9 @@ class MetaWearablesDat {
   }
 
   /// Stream of registration state changes.
+  /// On Android, listen with an `onError` handler before [startRegistration].
+  /// An unauthorized registration emits a `PlatformException` with code
+  /// `unauthorized`. The subscription continues receiving state changes.
   static Stream<RegistrationState> registrationStateStream() {
     final registrationStateStream = MetaWearablesDatPlatform.instance
         .registrationStateStream();

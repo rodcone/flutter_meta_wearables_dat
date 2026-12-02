@@ -24,6 +24,7 @@ import com.meta.wearable.dat.core.types.DatResult
 import com.meta.wearable.dat.core.types.Permission
 import com.meta.wearable.dat.core.types.PermissionError
 import com.meta.wearable.dat.core.types.PermissionStatus
+import com.meta.wearable.dat.core.types.RegistrationState
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
@@ -43,6 +44,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.isActive
@@ -1508,14 +1510,7 @@ class MetaWearablesDatPlugin :
                 }
                 .onFailure { error, _ ->
                     sessionDeviceId = null
-                    val identifier = error.description.lowercase()
-                    val code =
-                            when {
-                                identifier.contains("no eligible") -> "noEligibleDevice"
-                                identifier.contains("already") -> "sessionAlreadyExists"
-                                else -> "unexpectedError"
-                            }
-                    streamSessionErrorStreamHandler?.sendError(code, error.description)
+                    streamSessionErrorStreamHandler?.send(error)
                     Log.e(TAG, "createSession failed: ${error.description}")
                 }
 
@@ -1548,23 +1543,24 @@ class MetaWearablesDatPlugin :
             return null
         }
 
-        // Subscribe to the active-device flow so we tear the Session down
-        // when the device disappears. Safe to call multiple times.
-        startDeviceAvailabilityMonitoring()
-
+        startDeviceAvailabilityMonitoring(newSession)
         return newSession
     }
 
-    private fun startDeviceAvailabilityMonitoring() {
-        if (deviceAvailabilityJob != null) return
+    private fun startDeviceAvailabilityMonitoring(activeSession: DeviceSession) {
+        deviceAvailabilityJob?.cancel()
         deviceAvailabilityJob =
                 scope.launch {
-                    deviceSelector().activeDeviceFlow().collect { device ->
-                        if (device == null && session != null) {
-                            Log.d(TAG, "Active device lost — tearing down Session")
-                            teardownSession()
-                        }
-                    }
+                    // DAT 1.1 stops sessions on unregistration even when the
+                    // paired glasses stay connected. Release our texture and
+                    // frame subscriptions on either kind of loss.
+                    combine(deviceSelector().activeDeviceFlow(), Wearables.registrationState) {
+                        device, registration ->
+                        device == null ||
+                                registration == RegistrationState.AVAILABLE ||
+                                registration == RegistrationState.UNAVAILABLE
+                    }.first { lost -> lost }
+                    if (session === activeSession) teardownSession()
                 }
     }
 
@@ -1924,20 +1920,14 @@ class MetaWearablesDatPlugin :
     }
 
     private fun mapRegistrationState(
-            state: com.meta.wearable.dat.core.types.RegistrationState
+            state: RegistrationState
     ): Int {
-        // 0.7.0 reshaped RegistrationState from a sealed class hierarchy
-        // (Unavailable / Available / Registering / Registered / Unregistering)
-        // to a plain enum with UPPER_CASE values. Error payload that used to
-        // live on the sealed-class subtypes now flows on
-        // `Wearables.registrationErrorStream` — we don't subscribe (plugin
-        // didn't surface it before either).
         return when (state) {
-            com.meta.wearable.dat.core.types.RegistrationState.UNAVAILABLE -> 0
-            com.meta.wearable.dat.core.types.RegistrationState.AVAILABLE -> 1
-            com.meta.wearable.dat.core.types.RegistrationState.REGISTERING -> 2
-            com.meta.wearable.dat.core.types.RegistrationState.REGISTERED -> 3
-            com.meta.wearable.dat.core.types.RegistrationState.UNREGISTERING -> 2
+            RegistrationState.UNAVAILABLE -> 0
+            RegistrationState.AVAILABLE -> 1
+            RegistrationState.REGISTERING -> 2
+            RegistrationState.REGISTERED -> 3
+            RegistrationState.UNREGISTERING -> 2
         }
     }
 
