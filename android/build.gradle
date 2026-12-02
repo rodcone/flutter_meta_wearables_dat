@@ -60,7 +60,7 @@ android {
 
         testImplementation("org.jetbrains.kotlin:kotlin-test")
         testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
-        testImplementation("org.mockito:mockito-core:5.0.0")
+        testImplementation("org.mockito:mockito-core:5.25.0")
         // `useJUnitPlatform()` below has been configured since before any tests
         // existed, but without an engine on the test runtime classpath Gradle
         // discovers zero tests and reports success — so the suite silently did
