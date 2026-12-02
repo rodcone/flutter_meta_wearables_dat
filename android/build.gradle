@@ -25,13 +25,10 @@ allprojects {
 
 apply plugin: "com.android.library"
 
-// Flutter is moving to "Built-in Kotlin" with AGP 9 (Flutter 3.44+); applying
-// the Kotlin Gradle Plugin there both triggers a deprecation warning and will
-// fail the build in a future Flutter release. Apply KGP only on the legacy
-// path; on AGP 9+, AGP injects Kotlin support itself.
-// https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-plugin-authors
+// AGP 9 supplies Kotlin by default. Hosts that explicitly opt out
+// (including Flutter's default template) still need the standalone plugin.
 def agpMajor = com.android.Version.ANDROID_GRADLE_PLUGIN_VERSION.tokenize('.')[0] as int
-if (agpMajor < 9) {
+if (agpMajor < 9 || providers.gradleProperty("android.builtInKotlin").orNull == "false") {
     apply plugin: "kotlin-android"
 }
 
