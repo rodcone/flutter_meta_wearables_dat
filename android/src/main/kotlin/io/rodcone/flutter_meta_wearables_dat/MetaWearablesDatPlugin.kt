@@ -211,7 +211,24 @@ class MetaWearablesDatPlugin :
 
     override fun onAttachedToEngine(flutterPluginBinding: FlutterPlugin.FlutterPluginBinding) {
         channel = MethodChannel(flutterPluginBinding.binaryMessenger, "flutter_meta_wearables_dat")
-        channel.setMethodCallHandler(this)
+        val migrationError = datPrivacyConfigurationError(flutterPluginBinding.applicationContext)
+        val blockedStream = migrationError?.let { message ->
+            object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    events?.error(DAT_PRIVACY_MIGRATION_REQUIRED, message, null)
+                    events?.endOfStream()
+                }
+
+                override fun onCancel(arguments: Any?) {}
+            }
+        }
+        if (migrationError == null) {
+            channel.setMethodCallHandler(this)
+        } else {
+            channel.setMethodCallHandler { _, result ->
+                result.error(DAT_PRIVACY_MIGRATION_REQUIRED, migrationError, null)
+            }
+        }
 
         activeDeviceChannel =
                 EventChannel(
@@ -224,7 +241,7 @@ class MetaWearablesDatPlugin :
                         { btPermissionsGranted },
                         { ensureWearablesInitialized() },
                 )
-        activeDeviceChannel.setStreamHandler(activeDeviceStreamHandler)
+        activeDeviceChannel.setStreamHandler(blockedStream ?: activeDeviceStreamHandler)
 
         registrationStateChannel =
                 EventChannel(
@@ -237,7 +254,7 @@ class MetaWearablesDatPlugin :
                         { ensureWearablesInitialized() },
                         ::mapRegistrationState,
                 )
-        registrationStateChannel.setStreamHandler(registrationStateStreamHandler)
+        registrationStateChannel.setStreamHandler(blockedStream ?: registrationStateStreamHandler)
 
         streamSessionStateChannel =
                 EventChannel(
@@ -245,7 +262,7 @@ class MetaWearablesDatPlugin :
                         "flutter_meta_wearables_dat/stream_session_state"
                 )
         streamStateStreamHandler = StreamStateStreamHandler()
-        streamSessionStateChannel.setStreamHandler(streamStateStreamHandler)
+        streamSessionStateChannel.setStreamHandler(blockedStream ?: streamStateStreamHandler)
 
         streamSessionErrorChannel =
                 EventChannel(
@@ -253,7 +270,7 @@ class MetaWearablesDatPlugin :
                         "flutter_meta_wearables_dat/stream_session_errors"
                 )
         streamSessionErrorStreamHandler = StreamSessionErrorStreamHandler()
-        streamSessionErrorChannel.setStreamHandler(streamSessionErrorStreamHandler)
+        streamSessionErrorChannel.setStreamHandler(blockedStream ?: streamSessionErrorStreamHandler)
 
         videoStreamSizeChannel =
                 EventChannel(
@@ -261,19 +278,19 @@ class MetaWearablesDatPlugin :
                         "flutter_meta_wearables_dat/video_stream_size",
                 )
         videoStreamSizeStreamHandler = VideoStreamSizeStreamHandler()
-        videoStreamSizeChannel.setStreamHandler(videoStreamSizeStreamHandler)
+        videoStreamSizeChannel.setStreamHandler(blockedStream ?: videoStreamSizeStreamHandler)
 
         videoFramesChannel =
                 EventChannel(
                         flutterPluginBinding.binaryMessenger,
                         "flutter_meta_wearables_dat/video_frames",
                 )
-        videoFramesChannel.setStreamHandler(videoFrameStreamHandler)
+        videoFramesChannel.setStreamHandler(blockedStream ?: videoFrameStreamHandler)
         audioFramesChannel = EventChannel(
                 flutterPluginBinding.binaryMessenger,
                 "flutter_meta_wearables_dat/audio_frames",
         )
-        audioFramesChannel.setStreamHandler(audioFrameStreamHandler)
+        audioFramesChannel.setStreamHandler(blockedStream ?: audioFrameStreamHandler)
 
         deviceStateChannel =
                 EventChannel(
@@ -285,7 +302,7 @@ class MetaWearablesDatPlugin :
                         deviceSelectorProvider = { deviceSelector() },
                         isInitialized = { btPermissionsGranted },
                 )
-        deviceStateChannel.setStreamHandler(deviceStateStreamHandler)
+        deviceStateChannel.setStreamHandler(blockedStream ?: deviceStateStreamHandler)
 
         textureRegistry = flutterPluginBinding.textureRegistry
 

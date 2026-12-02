@@ -75,6 +75,12 @@ Analyze core, mock and example, run all three Dart test suites, native iOS lifec
 4. With background streaming off, lock the phone and verify intentional stop and manual restart. With it on, repeat lock/unlock and background/foreground transitions; on iOS record intermittent failures including codec and transport. Verify the app's chosen transport on physical devices.
 5. In mock mode, configure registration/permissions, pair, power on, don, stream, capture, stop, restart and unpair. Real glasses are needed for transport, mic audio, physical power/hinge and lock behavior.
 
+## Review-driven revisions
+
+- Android CI adopted Flutter 3.50.1, which rejected the example's Gradle 8.14.3 before compiling the plugin. The maintainer selected a toolchain migration in this PR. Match stable's example toolchain and honor an AGP 9 host's explicit opt-out from built-in Kotlin in both plugins.
+- The maintainer retained package version 1.1.0 and selected pre-initialization protection for old crash-reporting opt-outs. Both the core and mock entry points must reject SDK access if the old flag is true and the combined opt-out does not preserve it. Valid opt-outs and hosts using default settings continue normally. Only plugin-managed initialization is covered. Verify the legacy-only, conflicting, migrated and default configurations independently.
+- For manual privacy QA, start each platform's example with only the old crash opt-out enabled. Call either the core or mock plugin first. Expect `DAT_PRIVACY_MIGRATION_REQUIRED` and no registration or camera launch. Set the combined opt-out to true, rebuild, and repeat registration or mock pairing. A host that initializes native DAT separately must also migrate its configuration.
+
 ## Local verification
 
 - Core, companion and example passed static analysis. All 47 Flutter tests passed (30 core, 4 mock, 13 example), including registration refusal and subsequent registration, Android pause and resume with the same texture, and session-level shutdown.

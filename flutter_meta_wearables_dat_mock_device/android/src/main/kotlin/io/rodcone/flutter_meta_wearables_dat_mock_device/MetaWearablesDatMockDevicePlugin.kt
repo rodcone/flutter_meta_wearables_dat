@@ -69,7 +69,14 @@ class MetaWearablesDatMockDevicePlugin :
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         val messenger: BinaryMessenger = binding.binaryMessenger
         channel = MethodChannel(messenger, "flutter_meta_wearables_dat_mock_device")
-        channel.setMethodCallHandler(this)
+        val migrationError = datPrivacyConfigurationError(binding.applicationContext)
+        if (migrationError == null) {
+            channel.setMethodCallHandler(this)
+        } else {
+            channel.setMethodCallHandler { _, result ->
+                result.error(DAT_PRIVACY_MIGRATION_REQUIRED, migrationError, null)
+            }
+        }
         coreChannel = MethodChannel(messenger, CORE_CHANNEL)
         application = binding.applicationContext as? Application
     }

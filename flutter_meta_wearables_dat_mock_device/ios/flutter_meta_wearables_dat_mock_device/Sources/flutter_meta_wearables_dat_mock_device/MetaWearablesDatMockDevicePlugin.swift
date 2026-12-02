@@ -1,4 +1,5 @@
 import Flutter
+import flutter_meta_wearables_dat
 import UIKit
 import MWDATCore
 import MWDATMockDevice
@@ -24,6 +25,7 @@ public class MetaWearablesDatMockDevicePlugin: NSObject, FlutterPlugin {
       name: "flutter_meta_wearables_dat_mock_device",
       binaryMessenger: registrar.messenger()
     )
+    if DATPrivacyMigration.blockIfRequired(on: channel) { return }
     let instance = MetaWearablesDatMockDevicePlugin()
     registrar.addMethodCallDelegate(instance, channel: channel)
   }

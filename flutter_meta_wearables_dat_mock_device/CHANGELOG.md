@@ -1,6 +1,6 @@
 ## 1.1.0
 
-- Upgrade the vendored iOS MockDeviceKit and Android mock-device dependency to DAT 1.1.0 in lockstep with the core plugin. Existing Flutter mock configuration, pairing and camera APIs keep their signatures.
+- Upgrade the vendored iOS MockDeviceKit and Android mock-device dependency to DAT 1.1.0 in lockstep with the core plugin. Mock initialization now checks the host’s old crash-reporting opt-out before accessing DAT. Set the combined analytics opt-out to true if the plugin reports `DAT_PRIVACY_MIGRATION_REQUIRED`.
 
 ## 1.0.1
 

@@ -380,7 +380,7 @@ Add and configure your app in the [Meta Wearables Developer Center](https://wear
 
 ### Opting out of DAT crash reporting
 
-DAT 1.1 uses one host-app setting for both analytics and crash reporting. If your app previously used only the crash-reporting opt-out, migrate it when upgrading.
+DAT 1.1 uses one host-app setting for both analytics and crash reporting. If the legacy crash opt-out is true and the combined opt-out is missing or false, the core and mock plugins block DAT initialization with `DAT_PRIVACY_MIGRATION_REQUIRED`. Set the combined opt-out to true and rebuild to continue using DAT with reporting disabled.
 
 On iOS, replace `MWDAT > CrashReporting > OptOut` with the following entry inside the existing `MWDAT` dictionary in `Info.plist`:
 
