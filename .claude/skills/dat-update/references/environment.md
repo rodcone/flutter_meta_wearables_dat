@@ -67,8 +67,11 @@ rm -rf example/ios/Runner.xcworkspace/xcshareddata/swiftpm
 #    paths, system frameworks or vendored frameworks; see doc/MAINTAINERS.md
 #    ("Test Build") for the recipe.
 
-# 5. Android
+# 5. Android. Match CI's Flutter channel and Gradle runtime JDK. The Android
+# source/bytecode target is independent of the JDK that runs release lint.
 (cd example && flutter build apk --release)
+(cd example/android && ./gradlew :flutter_meta_wearables_dat:testDebugUnitTest :app:testDebugUnitTest)
+python3 scripts/check-android-audio-tests.py
 
 # 6. Publish dry-runs
 dart pub publish --dry-run
