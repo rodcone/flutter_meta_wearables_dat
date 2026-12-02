@@ -44,6 +44,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
@@ -195,6 +196,7 @@ class MetaWearablesDatPlugin :
     @Volatile private var startInProgress = false
     private var videoJob: Job? = null
     private var frameWatchdogJob: Job? = null
+    private var streamingSinceNanos: Long? = null
     // Latch, so one stall reports once rather than on every poll.
     private var didReportFrameStall: Boolean = false
     private var streamErrorJob: Job? = null
@@ -1236,14 +1238,8 @@ class MetaWearablesDatPlugin :
                                             .STOPPING &&
                             st != com.meta.wearable.dat.camera.types.StreamState.CLOSED
             if (live) {
-                // As in the frame watchdog, a long gap is a stall only while
-                // STREAMING. A paused stream keeps its texture until it resumes.
-                val stats = frameProcessor.liveness()
-                val stalled =
-                        st == StreamState.STREAMING &&
-                                stats.hasArrived &&
-                                (stats.sinceArrivalNanos ?: 0L) >
-                                        frameStallTimeoutMs * 1_000_000L
+                val sinceArrival = streamingLiveness()?.sinceArrivalNanos
+                val stalled = sinceArrival != null && sinceArrival > frameStallTimeoutMs * 1_000_000L
                 if (deviceId != pinnedDeviceId) {
                     result.error(
                             "STREAM_ACTIVE",
@@ -1759,18 +1755,33 @@ class MetaWearablesDatPlugin :
      */
     private fun startFrameWatchdog() {
         cancelFrameWatchdog()
+        val currentStream = stream ?: return
         frameWatchdogJob =
                 scope.launch {
-                    while (isActive) {
-                        delay(frameStallPollIntervalMs)
-                        checkForFrameStall()
+                    // The SDK may confirm a resume before delivering its next
+                    // frame. Observe its state even if Dart has no listener.
+                    currentStream.state.collectLatest { state ->
+                        didReportFrameStall = false
+                        streamingSinceNanos = if (state == StreamState.STREAMING) System.nanoTime() else null
+                        if (state == StreamState.STREAMING) {
+                            while (isActive) {
+                                delay(frameStallPollIntervalMs)
+                                checkForFrameStall()
+                            }
+                        }
                     }
                 }
+    }
+
+    private fun streamingLiveness(): FrameLiveness? {
+        if (stream?.state?.value != StreamState.STREAMING) return null
+        return streamingSinceNanos?.let(frameProcessor::liveness)
     }
 
     private fun cancelFrameWatchdog() {
         frameWatchdogJob?.cancel()
         frameWatchdogJob = null
+        streamingSinceNanos = null
         didReportFrameStall = false
     }
 
@@ -1780,18 +1791,9 @@ class MetaWearablesDatPlugin :
      * backgrounded since.
      */
     private fun checkForFrameStall() {
-        // PAUSED is excluded deliberately: the SDK drives that transition itself
-        // and frames legitimately stop.
-        if (stream?.state?.value !=
-                        com.meta.wearable.dat.camera.types.StreamState.STREAMING
-        ) {
-            didReportFrameStall = false
-            return
-        }
         // The background path drops frames on purpose and says so already.
         if (mustNotStreamNow) return
-
-        val stats = frameProcessor.liveness()
+        val stats = streamingLiveness() ?: return
         // A stream that has not produced its first frame yet is starting up.
         val sinceArrival = stats.sinceArrivalNanos ?: return
 
