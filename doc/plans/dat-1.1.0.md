@@ -82,6 +82,8 @@ Analyze core, mock and example, run all three Dart test suites, native iOS lifec
 - For manual privacy QA, start each platform's example with only the old crash opt-out enabled. Call either the core or mock plugin first. Expect `DAT_PRIVACY_MIGRATION_REQUIRED` and no registration or camera launch. Set the combined opt-out to true, rebuild, and repeat registration or mock pairing. A host that initializes native DAT separately must also migrate its configuration.
 
 - The maintainer selected exact core/mock pins in mock install instructions and the companion podspec. Mixing prebuilt SDKs can prevent iOS launch. Previously published mock versions cannot enforce a constraint on newer core versions, particularly with SwiftPM path packages. Apps using the companion must update both direct pins together.
+- Android DAT reports a resumed stream before its next video frame. Measure stalls from the start of the current streaming interval so a long pause cannot replace the texture or raise a premature watchdog event. Verify that a genuinely stalled resume still raises an error.
+- The Android emulator played an HEVC file but returned a black photo for a selected red JPEG. The mock SDK opened the picker's filesystem path through ContentResolver, which requires a URI scheme. Convert local image paths to file URIs while retaining explicit URIs.
 
 ## Local verification
 
