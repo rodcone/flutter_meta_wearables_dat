@@ -61,6 +61,8 @@ Applied every release unless the maintainer says otherwise:
 
 ## Phase 0 — Preflight (blocking)
 
+Fetch the remote base branch and compare it with the local checkout before selecting the migration baseline. If local main has diverged, prepare a clean worktree from upstream main and provide the two ignored SDK reference clones there. Preserve the maintainer’s local commits.
+
 ```bash
 .claude/skills/dat-update/scripts/preflight.sh $ARGUMENTS
 ```
@@ -81,7 +83,7 @@ between commands and later phases run `rm -rf`.
 
 1. **Changelogs**, both platforms, the `## <version>` section, in each clone's `CHANGELOG.md`.
 2. **Meta's own skills** — updated per release, usually ahead of the prose docs:
-   `git diff <prev>..<version> -- plugins/mwdat-{ios,android}/skills/` in each clone.
+   Diff `plugins/mwdat-{ios,android}/skills/` between the two matching source release commits in each clone. The iOS binary tags can omit both skills and samples; an empty tag diff then says nothing about changes to either.
    `camera-streaming`, `session-lifecycle`, `dat-conventions` are relevant; skip `display-access`.
    They document the *native* API — a migration guide for our native code, **not** content to copy
    into our Dart-facing `agent/` skills.
@@ -171,15 +173,7 @@ between releases. Keep the example app simple; it is a demo.
 
 Run the full matrix in `references/environment.md`. All of it.
 
-**Capture the maintainer's Flutter SPM setting first and restore it at the end** — it is global
-machine state, not repo state:
-```bash
-SPM_WAS=$(flutter config --list | sed -n 's/.*enable-swift-package-manager: *//p')
-# ... run both resolver builds ...
-[ "$SPM_WAS" = "true" ] && flutter config --enable-swift-package-manager \
-                        || flutter config --no-enable-swift-package-manager
-```
-The SwiftPM build also rewrites two tracked files; the reference has the exact recovery.
+Verify the example's SwiftPM build and a separate CocoaPods consumer. Use an isolated Flutter configuration for the scratch consumer as described in the environment reference, and confirm the maintainer’s global SwiftPM setting is unchanged afterward.
 
 ## Phase 7 — Versions, changelogs, docs
 

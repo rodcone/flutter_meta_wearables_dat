@@ -14,9 +14,11 @@ Optional **MockDeviceKit** add-on for [`flutter_meta_wearables_dat`](https://pub
 ```yaml
 # pubspec.yaml
 dependencies:
-  flutter_meta_wearables_dat: ^1.0.1
-  flutter_meta_wearables_dat_mock_device: ^1.0.1
+  flutter_meta_wearables_dat: 1.1.0
+  flutter_meta_wearables_dat_mock_device: 1.1.0
 ```
+
+Pin both packages to the same exact version and upgrade them together. Mixed iOS framework versions are unsupported and can prevent the app from launching.
 
 Apps using this package **must** declare the camera permission strings the simulated feed needs:
 

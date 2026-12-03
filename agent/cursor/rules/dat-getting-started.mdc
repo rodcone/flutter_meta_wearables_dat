@@ -18,7 +18,7 @@ Always required: `NSBluetoothAlwaysUsageDescription`, `LSApplicationQueriesSchem
 - **Wi‑Fi (recommended):** `NSLocalNetworkUsageDescription` + `NSBonjourServices` (`_bonjour._tcp`) + the `com.apple.developer.networking.HotspotConfiguration` and `wifi-info` entitlements. Higher bandwidth, but ~10s slower `startStreamSession()` (phone must associate with the glasses' AP first). Omit the ExternalAccessory keys.
 - **Bluetooth Classic:** `UISupportedExternalAccessoryProtocols` (`com.meta.ar.wearable`) + `external-accessory` in `UIBackgroundModes`. Connects almost instantly, no Wi‑Fi prompt, works offline.
 
-Transport does not affect App Store eligibility — the SDK links `ExternalAccessory.framework` either way, and Meta limits public publishing to select partners until GA.
+Declaring the Bluetooth Classic external-accessory keys can prompt App Review to request an MFi Product Plan ID (PPID). Meta recommends Wi-Fi unless you intentionally use Bluetooth Classic and can meet that requirement.
 
 **Switching later** (migrating an older app to Wi‑Fi, or troubleshooting one that isn't working) is config-only: swap the keys/entitlements above, rebuild — no code change. If migrating to Wi‑Fi, confirm `CODE_SIGN_ENTITLEMENTS` in `project.pbxproj` actually points at the `.entitlements` file in every Runner build config — a file that exists but isn't wired to the target is silently ignored.
 

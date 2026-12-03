@@ -70,16 +70,17 @@ Communication:
 | Code | Meaning |
 |------|---------|
 | `internalError` | Internal SDK error |
+| `notRegistered` | Register with Meta AI before starting a new session. |
 | `deviceNotFound` | No matching device available |
 | `deviceNotConnected` | Device is not connected |
 | `timeout` | Operation timed out |
 | `videoStreamingError` | Video stream failed |
 | `permissionDenied` | Camera permission denied |
-| `hingesClosed` | SDK reports closed hinges; some device/firmware combinations also emit it on removal. Removal alone does not always stop streaming. When this error occurs, clear the ended preview and start a new session once the glasses are ready; no auto-resume |
-| `thermalCritical` | Device thermal state is critical — streaming pauses |
+| `hingesClosed` | Closed hinges or removal. Android may pause the stream. On iOS, clear the ended preview and restart once the glasses are ready. |
+| `thermalCritical` | Heat can pause streaming or prevent an iOS stream from starting. Follow session state. |
 | `thermalEmergency` | Legacy stream code; DAT 1.0.0 reports session emergencies as `deviceThermalEmergency` on both platforms |
-| `peakPowerShutdown` | Device exceeded peak power limit — streaming stopped |
-| `batteryCritical` | Device battery critically low — streaming stopped |
+| `peakPowerShutdown` | Stream-level peak-power limit. Android may pause. iOS can refuse startup. |
+| `batteryCritical` | Stream-level low battery. Android may pause. iOS can refuse startup. |
 | `deviceThermalEmergency` / `devicePeakPowerShutdown` / `deviceBatteryCritical` | Device-session-level variants of the above — the session itself goes down, not just the stream |
 | `deviceThermalCritical` | Device-session-level thermal warning. Like `thermalCritical`, it **pauses**; the session stays up |
 | `sessionEndedByDevice` | The device ended the session; the stream stops with it. **Android only** |
@@ -94,11 +95,11 @@ Communication:
 
 Photo-capture failure never appears here — it rejects the `capturePhoto()` future instead (`CAPTURE_PHOTO_FAILED`, with `details` carrying the granular reason).
 
-Codes that leave the stream dead with no auto-resume need a **teardown**, not a retry: clear your texture ID and streaming flag, or the `Texture` widget freezes on its last frame. Those are `hingesClosed`, `permissionDenied`, `thermalEmergency`, `peakPowerShutdown`, `batteryCritical`, `deviceThermalEmergency`, `devicePeakPowerShutdown`, `deviceBatteryCritical`, `sessionEndedByDevice` and `insufficientSDKVersion`.
+Clear the texture and streaming flag on terminal errors such as `permissionDenied`, `deviceThermalEmergency`, `devicePeakPowerShutdown`, `deviceBatteryCritical`, `sessionEndedByDevice` or `insufficientSDKVersion`. On Android, stream-level `hingesClosed`, `thermalCritical`, `batteryCritical` and `peakPowerShutdown` can explain a pause. Keep the texture while paused and follow the stream state. On iOS, heat, low battery or peak power can prevent a stream from starting. A terminal `stopped` clears the preview on either platform.
 
 `frameStalled` is not in that list either, but it needs the opposite of a teardown-and-stop: the stream was never stopped, so nothing will ever clear it. Restart — `stopStreamSession()` then `startStreamSession()` — and take the new texture ID. The plugin deliberately does not restart for you, because that would change the texture ID under a widget still rendering the old one. Do **not** try to detect this yourself by rasterising frames and comparing pixels: a frozen stream and a motionless scene produce identical bytes.
 
-`thermalCritical` and `deviceThermalCritical` are **not** in that list — they pause rather than end the stream, and the session stays up. Treat them as a warning (surface it, keep rendering) and use `deviceStateStream()` to react before the device reaches the emergency tier.
+Use `deviceStateStream()` to surface a thermal warning before reaching an emergency.
 
 ## API reference
 
@@ -273,7 +274,7 @@ Do **not** add the ExternalAccessory keys below — while present, the SDK uses 
 </array>
 ```
 
-> **App Store note:** transport does not affect App Store eligibility — the DAT SDK links `ExternalAccessory.framework` regardless of transport (an MFi binary-scanner concern), and Meta limits public publishing to select partners until GA. Wi‑Fi's advantage is bandwidth, not publishability.
+> **App Store review.** Declaring the Bluetooth Classic external-accessory keys can prompt App Review to request an MFi Product Plan ID (PPID). Meta recommends Wi-Fi unless you intentionally use Bluetooth Classic and can meet that requirement.
 
 #### Migrating or switching camera transport
 
@@ -370,6 +371,9 @@ await MetaWearablesDat.requestAndroidPermissions();
 // Listen to state changes BEFORE starting
 final sub = MetaWearablesDat.registrationStateStream().listen((state) {
   // RegistrationState: unavailable, available, registering, registered
+}, onError: (Object error) {
+  // Android reports unauthorized registration here.
+  debugPrint(error.toString());
 });
 
 // Opens Meta AI app for user confirmation
@@ -535,9 +539,11 @@ Develop and test without physical Meta glasses. Mock support lives in the option
 ```yaml
 # pubspec.yaml — add only in dev/staging configs
 dependencies:
-  flutter_meta_wearables_dat: ^1.0.1
-  flutter_meta_wearables_dat_mock_device: ^1.0.1
+  flutter_meta_wearables_dat: 1.1.0
+  flutter_meta_wearables_dat_mock_device: 1.1.0
 ```
+
+Pin both packages to the same exact version and upgrade them together. Mixed iOS framework versions are unsupported and can prevent the app from launching.
 
 ```dart
 import 'package:flutter_meta_wearables_dat/flutter_meta_wearables_dat.dart';

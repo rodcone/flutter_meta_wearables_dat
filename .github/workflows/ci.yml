@@ -132,8 +132,8 @@ jobs:
       # users to install a version its own streaming example could not compile
       # against.
       #
-      # The rule is caret containment, not equality: `^0.9.0` legitimately
-      # admits 0.9.1, so patch releases need no doc churn. Docs are discovered
+      # Core-only caret examples can admit patch releases. Paired mock examples
+      # use exact versions to match the shipped iOS frameworks. Docs are discovered
       # by glob rather than a fixed list, so a newly added agent file is covered
       # automatically; changelogs are skipped because their historical entries
       # legitimately quote old constraints.
@@ -206,20 +206,21 @@ jobs:
           ]
 
           pattern = re.compile(
-              r'\b(flutter_meta_wearables_dat(?:_mock_device)?)\b\s*:\s*\^([0-9A-Za-z.+-]+)')
+              r'\b(flutter_meta_wearables_dat(?:_mock_device)?)\b\s*:\s*(\^?)([0-9][0-9A-Za-z.+-]*)')
 
           stale, checked = [], 0
           for p in files:
               for lineno, line in enumerate(p.read_text().splitlines(), 1):
                   for m in pattern.finditer(line):
-                      pkg, snippet = m.group(1), m.group(2)
+                      pkg, caret, snippet = m.groups()
                       if pkg not in versions:
                           continue
                       checked += 1
                       actual = versions[pkg]
-                      if not admits(snippet, actual):
+                      compatible = admits(snippet, actual) if caret else snippet == actual
+                      if not compatible:
                           stale.append(
-                              f'{p}:{lineno}: ^{snippet} does not admit '
+                              f'{p}:{lineno}: {caret}{snippet} does not admit '
                               f'{actual} ({pkg})')
 
           for pkg, v in versions.items():
@@ -465,7 +466,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: subosito/flutter-action@v2
         with:
           channel: stable

@@ -15,6 +15,7 @@
 
   let revision = null;
   let retryMs = initialRetryMs;
+  let reloadAfterRecovery = false;
   let started = false;
   let stopped = false;
 
@@ -30,7 +31,7 @@
 
   async function updateGuidanceTitle() {
     try {
-      const response = await fetch('/display/config', {
+      const response = await fetch('/display-preview/config', {
         cache: 'no-store',
         credentials: 'omit',
       });
@@ -53,13 +54,20 @@
       let delayMs = pollIntervalMs;
       try {
         const previousRevision = revision;
-        const response = await postJSON('/display/content', {
-          afterRevision: revision,
+        const query =
+          revision === null ? '' : `?afterRevision=${revision}`;
+        const response = await fetch(`/display-preview/content${query}`, {
+          cache: 'no-store',
+          credentials: 'omit',
         });
+        if (!response.ok && response.status !== 204) {
+          throw new Error('DAT preview content request failed');
+        }
+        if (reloadAfterRecovery) {
+          window.location.reload();
+          return;
+        }
         if (response.status !== 204) {
-          if (!response.ok) {
-            throw new Error('DAT preview content request failed');
-          }
           const content = await response.json();
           if (
             !Number.isSafeInteger(content.revision) ||
@@ -80,6 +88,7 @@
         }
         retryMs = initialRetryMs;
       } catch {
+        reloadAfterRecovery = revision !== null;
         delayMs = retryMs;
         retryMs = Math.min(retryMs * 2, maximumRetryMs);
       }
@@ -96,7 +105,7 @@
     ) {
       return;
     }
-    postJSON('/display/click', {identifier}).catch(() => {});
+    postJSON('/display/send-click', {identifier}).catch(() => {});
   }
 
   function handleVideoPlayback(event) {
@@ -108,7 +117,7 @@
     ) {
       return;
     }
-    postJSON('/display/video', {event: playbackEvent}).catch(() => {});
+    postJSON('/display-preview/video', {event: playbackEvent}).catch(() => {});
   }
 
   function start() {

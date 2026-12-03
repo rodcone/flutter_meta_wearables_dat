@@ -2,6 +2,7 @@ package io.rodcone.flutter_meta_wearables_dat
 
 import android.util.Log
 import com.meta.wearable.dat.core.Wearables
+import com.meta.wearable.dat.core.types.RegistrationError
 import io.flutter.plugin.common.EventChannel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +51,15 @@ internal class RegistrationStateStreamHandler(
         job?.cancel()
         job =
                 scope.launch {
+                    // DAT may reject registration without launching Meta AI. Its
+                    // asynchronous error belongs to the same subscription as state.
+                    launch {
+                        Wearables.registrationErrorStream.collect { error ->
+                            if (error == RegistrationError.UNAUTHORIZED) {
+                                events.error("unauthorized", error.description, null)
+                            }
+                        }
+                    }
                     // Send initial state
                     val initialState = Wearables.registrationState.first()
                     Log.d("MetaWearablesDat", "RegistrationState initial=$initialState")

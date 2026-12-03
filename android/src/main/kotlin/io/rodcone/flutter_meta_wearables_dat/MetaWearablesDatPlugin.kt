@@ -24,6 +24,7 @@ import com.meta.wearable.dat.core.types.DatResult
 import com.meta.wearable.dat.core.types.Permission
 import com.meta.wearable.dat.core.types.PermissionError
 import com.meta.wearable.dat.core.types.PermissionStatus
+import com.meta.wearable.dat.core.types.RegistrationState
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
@@ -43,6 +44,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.isActive
@@ -193,6 +196,7 @@ class MetaWearablesDatPlugin :
     @Volatile private var startInProgress = false
     private var videoJob: Job? = null
     private var frameWatchdogJob: Job? = null
+    private var streamingSinceNanos: Long? = null
     // Latch, so one stall reports once rather than on every poll.
     private var didReportFrameStall: Boolean = false
     private var streamErrorJob: Job? = null
@@ -209,7 +213,24 @@ class MetaWearablesDatPlugin :
 
     override fun onAttachedToEngine(flutterPluginBinding: FlutterPlugin.FlutterPluginBinding) {
         channel = MethodChannel(flutterPluginBinding.binaryMessenger, "flutter_meta_wearables_dat")
-        channel.setMethodCallHandler(this)
+        val migrationError = datPrivacyConfigurationError(flutterPluginBinding.applicationContext)
+        val blockedStream = migrationError?.let { message ->
+            object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    events?.error(DAT_PRIVACY_MIGRATION_REQUIRED, message, null)
+                    events?.endOfStream()
+                }
+
+                override fun onCancel(arguments: Any?) {}
+            }
+        }
+        if (migrationError == null) {
+            channel.setMethodCallHandler(this)
+        } else {
+            channel.setMethodCallHandler { _, result ->
+                result.error(DAT_PRIVACY_MIGRATION_REQUIRED, migrationError, null)
+            }
+        }
 
         activeDeviceChannel =
                 EventChannel(
@@ -222,7 +243,7 @@ class MetaWearablesDatPlugin :
                         { btPermissionsGranted },
                         { ensureWearablesInitialized() },
                 )
-        activeDeviceChannel.setStreamHandler(activeDeviceStreamHandler)
+        activeDeviceChannel.setStreamHandler(blockedStream ?: activeDeviceStreamHandler)
 
         registrationStateChannel =
                 EventChannel(
@@ -235,7 +256,7 @@ class MetaWearablesDatPlugin :
                         { ensureWearablesInitialized() },
                         ::mapRegistrationState,
                 )
-        registrationStateChannel.setStreamHandler(registrationStateStreamHandler)
+        registrationStateChannel.setStreamHandler(blockedStream ?: registrationStateStreamHandler)
 
         streamSessionStateChannel =
                 EventChannel(
@@ -243,7 +264,7 @@ class MetaWearablesDatPlugin :
                         "flutter_meta_wearables_dat/stream_session_state"
                 )
         streamStateStreamHandler = StreamStateStreamHandler()
-        streamSessionStateChannel.setStreamHandler(streamStateStreamHandler)
+        streamSessionStateChannel.setStreamHandler(blockedStream ?: streamStateStreamHandler)
 
         streamSessionErrorChannel =
                 EventChannel(
@@ -251,7 +272,7 @@ class MetaWearablesDatPlugin :
                         "flutter_meta_wearables_dat/stream_session_errors"
                 )
         streamSessionErrorStreamHandler = StreamSessionErrorStreamHandler()
-        streamSessionErrorChannel.setStreamHandler(streamSessionErrorStreamHandler)
+        streamSessionErrorChannel.setStreamHandler(blockedStream ?: streamSessionErrorStreamHandler)
 
         videoStreamSizeChannel =
                 EventChannel(
@@ -259,19 +280,19 @@ class MetaWearablesDatPlugin :
                         "flutter_meta_wearables_dat/video_stream_size",
                 )
         videoStreamSizeStreamHandler = VideoStreamSizeStreamHandler()
-        videoStreamSizeChannel.setStreamHandler(videoStreamSizeStreamHandler)
+        videoStreamSizeChannel.setStreamHandler(blockedStream ?: videoStreamSizeStreamHandler)
 
         videoFramesChannel =
                 EventChannel(
                         flutterPluginBinding.binaryMessenger,
                         "flutter_meta_wearables_dat/video_frames",
                 )
-        videoFramesChannel.setStreamHandler(videoFrameStreamHandler)
+        videoFramesChannel.setStreamHandler(blockedStream ?: videoFrameStreamHandler)
         audioFramesChannel = EventChannel(
                 flutterPluginBinding.binaryMessenger,
                 "flutter_meta_wearables_dat/audio_frames",
         )
-        audioFramesChannel.setStreamHandler(audioFrameStreamHandler)
+        audioFramesChannel.setStreamHandler(blockedStream ?: audioFrameStreamHandler)
 
         deviceStateChannel =
                 EventChannel(
@@ -283,7 +304,7 @@ class MetaWearablesDatPlugin :
                         deviceSelectorProvider = { deviceSelector() },
                         isInitialized = { btPermissionsGranted },
                 )
-        deviceStateChannel.setStreamHandler(deviceStateStreamHandler)
+        deviceStateChannel.setStreamHandler(blockedStream ?: deviceStateStreamHandler)
 
         textureRegistry = flutterPluginBinding.textureRegistry
 
@@ -1217,18 +1238,8 @@ class MetaWearablesDatPlugin :
                                             .STOPPING &&
                             st != com.meta.wearable.dat.camera.types.StreamState.CLOSED
             if (live) {
-                // A stream that delivered frames and then went quiet is stale
-                // even though its state says otherwise — see the frame
-                // watchdog. Returning the existing texture id here would report
-                // success and leave the app rendering a frozen frame, which is
-                // the one thing a restart is meant to fix. A stream that has not
-                // produced its first frame yet is starting up, not stalled, and
-                // keeps the fast path.
-                val stats = frameProcessor.liveness()
-                val stalled =
-                        stats.hasArrived &&
-                                (stats.sinceArrivalNanos ?: 0L) >
-                                        frameStallTimeoutMs * 1_000_000L
+                val sinceArrival = streamingLiveness()?.sinceArrivalNanos
+                val stalled = sinceArrival != null && sinceArrival > frameStallTimeoutMs * 1_000_000L
                 if (deviceId != pinnedDeviceId) {
                     result.error(
                             "STREAM_ACTIVE",
@@ -1508,14 +1519,7 @@ class MetaWearablesDatPlugin :
                 }
                 .onFailure { error, _ ->
                     sessionDeviceId = null
-                    val identifier = error.description.lowercase()
-                    val code =
-                            when {
-                                identifier.contains("no eligible") -> "noEligibleDevice"
-                                identifier.contains("already") -> "sessionAlreadyExists"
-                                else -> "unexpectedError"
-                            }
-                    streamSessionErrorStreamHandler?.sendError(code, error.description)
+                    streamSessionErrorStreamHandler?.send(error)
                     Log.e(TAG, "createSession failed: ${error.description}")
                 }
 
@@ -1548,23 +1552,24 @@ class MetaWearablesDatPlugin :
             return null
         }
 
-        // Subscribe to the active-device flow so we tear the Session down
-        // when the device disappears. Safe to call multiple times.
-        startDeviceAvailabilityMonitoring()
-
+        startDeviceAvailabilityMonitoring(newSession)
         return newSession
     }
 
-    private fun startDeviceAvailabilityMonitoring() {
-        if (deviceAvailabilityJob != null) return
+    private fun startDeviceAvailabilityMonitoring(activeSession: DeviceSession) {
+        deviceAvailabilityJob?.cancel()
         deviceAvailabilityJob =
                 scope.launch {
-                    deviceSelector().activeDeviceFlow().collect { device ->
-                        if (device == null && session != null) {
-                            Log.d(TAG, "Active device lost — tearing down Session")
-                            teardownSession()
-                        }
-                    }
+                    // DAT 1.1 stops sessions on unregistration even when the
+                    // paired glasses stay connected. Release our texture and
+                    // frame subscriptions on either kind of loss.
+                    combine(deviceSelector().activeDeviceFlow(), Wearables.registrationState) {
+                        device, registration ->
+                        device == null ||
+                                registration == RegistrationState.AVAILABLE ||
+                                registration == RegistrationState.UNAVAILABLE
+                    }.first { lost -> lost }
+                    if (session === activeSession) teardownSession()
                 }
     }
 
@@ -1750,18 +1755,33 @@ class MetaWearablesDatPlugin :
      */
     private fun startFrameWatchdog() {
         cancelFrameWatchdog()
+        val currentStream = stream ?: return
         frameWatchdogJob =
                 scope.launch {
-                    while (isActive) {
-                        delay(frameStallPollIntervalMs)
-                        checkForFrameStall()
+                    // The SDK may confirm a resume before delivering its next
+                    // frame. Observe its state even if Dart has no listener.
+                    currentStream.state.collectLatest { state ->
+                        didReportFrameStall = false
+                        streamingSinceNanos = if (state == StreamState.STREAMING) System.nanoTime() else null
+                        if (state == StreamState.STREAMING) {
+                            while (isActive) {
+                                delay(frameStallPollIntervalMs)
+                                checkForFrameStall()
+                            }
+                        }
                     }
                 }
+    }
+
+    private fun streamingLiveness(): FrameLiveness? {
+        if (stream?.state?.value != StreamState.STREAMING) return null
+        return streamingSinceNanos?.let(frameProcessor::liveness)
     }
 
     private fun cancelFrameWatchdog() {
         frameWatchdogJob?.cancel()
         frameWatchdogJob = null
+        streamingSinceNanos = null
         didReportFrameStall = false
     }
 
@@ -1771,18 +1791,9 @@ class MetaWearablesDatPlugin :
      * backgrounded since.
      */
     private fun checkForFrameStall() {
-        // PAUSED is excluded deliberately: the SDK drives that transition itself
-        // and frames legitimately stop.
-        if (stream?.state?.value !=
-                        com.meta.wearable.dat.camera.types.StreamState.STREAMING
-        ) {
-            didReportFrameStall = false
-            return
-        }
         // The background path drops frames on purpose and says so already.
         if (mustNotStreamNow) return
-
-        val stats = frameProcessor.liveness()
+        val stats = streamingLiveness() ?: return
         // A stream that has not produced its first frame yet is starting up.
         val sinceArrival = stats.sinceArrivalNanos ?: return
 
@@ -1924,20 +1935,14 @@ class MetaWearablesDatPlugin :
     }
 
     private fun mapRegistrationState(
-            state: com.meta.wearable.dat.core.types.RegistrationState
+            state: RegistrationState
     ): Int {
-        // 0.7.0 reshaped RegistrationState from a sealed class hierarchy
-        // (Unavailable / Available / Registering / Registered / Unregistering)
-        // to a plain enum with UPPER_CASE values. Error payload that used to
-        // live on the sealed-class subtypes now flows on
-        // `Wearables.registrationErrorStream` — we don't subscribe (plugin
-        // didn't surface it before either).
         return when (state) {
-            com.meta.wearable.dat.core.types.RegistrationState.UNAVAILABLE -> 0
-            com.meta.wearable.dat.core.types.RegistrationState.AVAILABLE -> 1
-            com.meta.wearable.dat.core.types.RegistrationState.REGISTERING -> 2
-            com.meta.wearable.dat.core.types.RegistrationState.REGISTERED -> 3
-            com.meta.wearable.dat.core.types.RegistrationState.UNREGISTERING -> 2
+            RegistrationState.UNAVAILABLE -> 0
+            RegistrationState.AVAILABLE -> 1
+            RegistrationState.REGISTERING -> 2
+            RegistrationState.REGISTERED -> 3
+            RegistrationState.UNREGISTERING -> 2
         }
     }
 

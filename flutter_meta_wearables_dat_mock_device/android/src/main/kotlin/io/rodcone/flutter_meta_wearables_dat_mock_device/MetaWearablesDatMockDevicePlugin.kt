@@ -3,6 +3,7 @@ package io.rodcone.flutter_meta_wearables_dat_mock_device
 import android.app.Activity
 import android.app.Application
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.util.Log
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -19,6 +20,7 @@ import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.MethodChannel.MethodCallHandler
 import io.flutter.plugin.common.MethodChannel.Result
 import io.flutter.plugin.common.PluginRegistry
+import java.io.File
 
 /**
  * Optional MockDeviceKit add-on for `flutter_meta_wearables_dat`.
@@ -69,7 +71,14 @@ class MetaWearablesDatMockDevicePlugin :
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         val messenger: BinaryMessenger = binding.binaryMessenger
         channel = MethodChannel(messenger, "flutter_meta_wearables_dat_mock_device")
-        channel.setMethodCallHandler(this)
+        val migrationError = datPrivacyConfigurationError(binding.applicationContext)
+        if (migrationError == null) {
+            channel.setMethodCallHandler(this)
+        } else {
+            channel.setMethodCallHandler { _, result ->
+                result.error(DAT_PRIVACY_MIGRATION_REQUIRED, migrationError, null)
+            }
+        }
         coreChannel = MethodChannel(messenger, CORE_CHANNEL)
         application = binding.applicationContext as? Application
     }
@@ -473,7 +482,12 @@ class MetaWearablesDatMockDevicePlugin :
             val device = kit.pairedDevices.find { it.deviceIdentifier.toString() == deviceId }
             if (device is MockGlasses) {
                 if (imagePath != null) {
-                    device.services.camera.setCapturedImage(android.net.Uri.parse(imagePath))
+                    // DAT opens the image through ContentResolver, which requires a
+                    // scheme even for the local path returned by Flutter image pickers.
+                    val uri = Uri.parse(imagePath)
+                    device.services.camera.setCapturedImage(
+                            if (uri.scheme == null) Uri.fromFile(File(imagePath)) else uri,
+                    )
                 }
                 result.success(true)
             } else {

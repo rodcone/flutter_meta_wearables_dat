@@ -23,6 +23,9 @@ final sub = MetaWearablesDat.registrationStateStream().listen((state) {
       // Cannot register (system constraints)
       break;
   }
+}, onError: (Object error) {
+  // Android reports unauthorized registration here.
+  debugPrint(error.toString());
 });
 
 // 2. Start registration — opens Meta AI app
@@ -82,3 +85,5 @@ try {
 ## Reference implementation
 
 See `example/lib/providers/device_provider.dart` for the canonical pattern.
+
+On Android, listen to `registrationStateStream()` with an `onError` handler before calling `startRegistration()`. DAT reports an unauthorized app as a `PlatformException` with code `unauthorized` without opening Meta AI. On iOS the `startRegistration()` Future throws `REGISTRATION_ERROR` with the SDK reason.

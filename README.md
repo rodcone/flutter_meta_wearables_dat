@@ -4,7 +4,7 @@
 [![Pub Downloads](https://img.shields.io/pub/dm/flutter_meta_wearables_dat)](https://pub.dev/packages/flutter_meta_wearables_dat)
 [![style: very good analysis](https://img.shields.io/badge/style-very_good_analysis-B22C89.svg)](https://pub.dev/packages/very_good_analysis)
 
-[![Docs](https://img.shields.io/badge/API_Reference-1.0-blue?logo=meta)](https://wearables.developer.meta.com/docs/reference/ios_swift/dat/1.0)
+[![Docs](https://img.shields.io/badge/API_Reference-latest-blue?logo=meta)](https://wearables.developer.meta.com/docs/reference/ios_swift/dat/latest)
 
 # flutter_meta_wearables_dat
 
@@ -31,7 +31,7 @@ No app-side platform-channel or native video-rendering code, JPEG encoding, or D
 - **Optional mock glasses:** Develop with a simulated pair driven by the phone's camera, without including mock-device dependencies in production.
 - **Reactive API:** Follow registration, availability, session, error, and thermal state with Dart `Stream`s.
 
-**Coming soon:** Support for more DAT capabilities is planned for future releases, starting with motion, inputs, and richer device state (battery, charging, wear detection, and hinge state). These APIs are not available yet; version 1.0.1 updates DAT and adds optional iOS glasses-microphone streaming alongside the existing camera workflow.
+**Coming soon:** Support for more DAT capabilities is planned for future releases, starting with motion, inputs, and richer device state (battery, charging, wear detection, and hinge state). These APIs are not available yet; the current plugin supports camera streaming with optional glasses-microphone audio on both platforms.
 
 ## Quick start
 
@@ -39,7 +39,7 @@ No app-side platform-channel or native video-rendering code, JPEG encoding, or D
 
 ```yaml
 dependencies:
-  flutter_meta_wearables_dat: ^1.0.1
+  flutter_meta_wearables_dat: ^1.1.0
 ```
 
 ### 2. Configure iOS or Android
@@ -54,24 +54,29 @@ Registration completes asynchronously through a Meta AI deep-link callback. Star
 // Required before every other DAT call on Android; a no-op on iOS.
 await MetaWearablesDat.requestAndroidPermissions();
 
-// One-time registration opens Meta AI.
+// Subscribe before registering to receive Android refusals.
+final registration = MetaWearablesDat.registrationStateStream().listen(
+  (state) => debugPrint(state.name),
+  onError: (Object error) => debugPrint(error.toString()),
+);
+// Store the subscription and call registration.cancel() in dispose().
 await MetaWearablesDat.startRegistration();
 ```
 
-Then, in your app's deep-link handler, forward the callback and continue only after it has been handled:
+Forward the registration callback from your deep-link handler:
 
 ```dart
-Future<int?> completeRegistration(Uri callbackUri) async {
-  final handled = await MetaWearablesDat.handleUrl(callbackUri.toString());
-  if (!handled) return null;
-
-  // Restart device monitoring after returning from Meta AI.
+if (await MetaWearablesDat.handleUrl(callbackUri.toString())) {
   await MetaWearablesDat.restartActiveDeviceMonitoring();
+}
+```
 
+Once the registration listener reports `RegistrationState.registered`, enable the camera action:
+
+```dart
+Future<int?> startCamera() async {
   final granted = await MetaWearablesDat.requestCameraPermission();
   if (!granted) return null;
-
-  // `null` automatically selects the active pair of glasses.
   return MetaWearablesDat.startStreamSession(null);
 }
 ```
@@ -272,7 +277,7 @@ Do **not** add the ExternalAccessory keys below — while they are present the S
 >
 > Wi‑Fi remains the recommendation for production apps that need the bandwidth. Both recipes are one comment-block apart in [`example/ios/Runner/Info.plist`](example/ios/Runner/Info.plist) and [`example/ios/Runner/Runner.entitlements`](example/ios/Runner/Runner.entitlements) — switch, then delete the app from the device before reinstalling so stale accessory pairing state doesn't keep the old transport.
 
-> **App Store note.** Transport choice does **not** affect App Store eligibility. The DAT SDK links `ExternalAccessory.framework` regardless of transport (Apple's binary scanner flags this MFi dependency); see [Publishing and availability](#publishing-and-availability) for current program eligibility. Wi‑Fi's advantage is bandwidth, not publishability.
+> **App Store review.** Declaring the Bluetooth Classic external-accessory keys can prompt App Review to request an MFi Product Plan ID (PPID). Meta recommends Wi-Fi unless you intentionally use Bluetooth Classic and can meet that requirement. [Meta's setup guidance](https://github.com/meta/meta-wearables-dat-ios/blob/41d7900/plugins/mwdat-ios/skills/getting-started/SKILL.md)
 
 #### Migrating or switching camera transport
 
@@ -375,32 +380,23 @@ Add and configure your app in the [Meta Wearables Developer Center](https://wear
 
 ### Opting out of DAT crash reporting
 
-The DAT SDK reports its own crashes to Meta by default. Opting out is host-app configuration only — there is no plugin API for it.
+DAT 1.1 uses one host-app setting for both analytics and crash reporting. If the legacy crash opt-out is true and the combined opt-out is missing or false, the core and mock plugins block DAT initialization with `DAT_PRIVACY_MIGRATION_REQUIRED`. Set the combined opt-out to true and rebuild to continue using DAT with reporting disabled.
 
-iOS: add a `CrashReporting` entry **inside the `MWDAT` dictionary you already declared above**, alongside `Analytics` — do not add a second `MWDAT` key.
+On iOS, replace `MWDAT > CrashReporting > OptOut` with the following entry inside the existing `MWDAT` dictionary in `Info.plist`:
 
 ```xml
-<key>MWDAT</key>
+<key>Analytics</key>
 <dict>
-    <!-- ...AppLinkURLScheme, MetaAppID, ClientToken, TeamID as above... -->
-    <key>Analytics</key>
-    <dict>
-        <key>OptOut</key>
-        <true/>
-    </dict>
-    <key>CrashReporting</key>
-    <dict>
-        <key>OptOut</key>
-        <true/>
-    </dict>
+    <key>OptOut</key>
+    <true/>
 </dict>
 ```
 
-Android, in `AndroidManifest.xml` inside `<application>`:
+On Android, replace `com.meta.wearable.mwdat.CRASH_REPORTING_OPT_OUT` with this entry inside `<application>`:
 
 ```xml
 <meta-data
-    android:name="com.meta.wearable.mwdat.CRASH_REPORTING_OPT_OUT"
+    android:name="com.meta.wearable.mwdat.ANALYTICS_OPT_OUT"
     android:value="true" />
 ```
 
@@ -421,7 +417,7 @@ The plugin follows Meta's integration lifecycle as documented in the [Meta Weara
 - Meta AI returns to your app via deep link
 - Handle the callback URL with `MetaWearablesDat.handleUrl(url)` to complete registration
 - Call `MetaWearablesDat.restartActiveDeviceMonitoring()` after registration so device discovery resumes on both platforms
-- Monitor registration state via `MetaWearablesDat.registrationStateStream()`
+- On Android, listen to `registrationStateStream()` with an `onError` handler before calling `startRegistration()`. DAT reports an unauthorized app as a `PlatformException` with code `unauthorized` without opening Meta AI. On iOS the `startRegistration()` Future throws `REGISTRATION_ERROR` with the SDK reason.
 - Monitor active device availability via `MetaWearablesDat.activeDeviceStream()`
 - List the paired glasses (name, model, and which pair is streaming) via `MetaWearablesDat.getDevices()` — useful when more than one pair is paired. The list stays empty until registration has completed *and* camera permission has been granted
 - To unregister later, call `MetaWearablesDat.disconnect()` — like registration, it opens the Meta AI app and completes through the same deep-link → `handleUrl` callback
@@ -434,6 +430,11 @@ The plugin follows Meta's integration lifecycle as documented in the [Meta Weara
 - Check the current status at any time with `MetaWearablesDat.getCameraPermissionStatus()`
 
 ### 3. Session (After registration and permissions)
+
+Wait for `RegistrationState.registered` before starting. An unregistered session creation emits `notRegistered` on the stream error channel and fails the start Future. Unregistering stops all active device sessions. After registering again, start a fresh session.
+
+On Android, stream-level `hingesClosed`, `thermalCritical`, `batteryCritical` and `peakPowerShutdown` can explain a pause. Keep the texture while paused and follow the stream state. On iOS, heat, low battery or peak power can prevent a stream from starting. Clear the preview on a terminal `stopped` on either platform.
+
 - Once registered and permissions are granted, start a streaming session
 - Call `MetaWearablesDat.startStreamSession(deviceId)` — pass a `WearableDevice.id` from `getDevices()` to stream from a specific pair, or `null` to auto-select the active one. Returns a `textureId`
 - Render the live video feed using Flutter's `Texture` widget with the returned ID
@@ -475,7 +476,7 @@ MetaWearablesDat.streamSessionStateStream().listen((state) {
 MetaWearablesDat.streamSessionErrorStream().listen((error) {
   print('Session error: ${error.code} — ${error.message}');
   if (error.isThermalCritical) {
-    // Device overheating — streaming paused automatically
+    // Heat can pause an active stream or prevent iOS startup. Follow the session state.
   } else if (error.code == 'datAppOnTheGlassesUpdateRequired') {
     // Glasses need an app update — bounce the user to Meta AI to handle it
     MetaWearablesDat.openDATGlassesAppUpdate();
@@ -728,9 +729,11 @@ Meta gates registration on real glasses, so during development it's often handy 
 ```yaml
 # pubspec.yaml — add only in dev/staging builds
 dependencies:
-  flutter_meta_wearables_dat: ^1.0.1
-  flutter_meta_wearables_dat_mock_device: ^1.0.1
+  flutter_meta_wearables_dat: 1.1.0
+  flutter_meta_wearables_dat_mock_device: 1.1.0
 ```
+
+Pin both packages to the same exact version and upgrade them together. Mixed iOS framework versions are unsupported and can prevent the app from launching.
 
 ```dart
 import 'package:flutter_meta_wearables_dat_mock_device/flutter_meta_wearables_dat_mock_device.dart';

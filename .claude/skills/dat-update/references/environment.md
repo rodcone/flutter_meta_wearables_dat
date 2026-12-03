@@ -39,7 +39,7 @@ If it fails after, `git checkout -- <Frameworks dir>` restores them — they are
 ## The full verification matrix
 
 Run all of it. Order matters only in that the SwiftPM build must be followed by the CocoaPods
-restore below.
+consumer check below.
 
 ```bash
 ROOT="$(git rev-parse --show-toplevel)"; cd "$ROOT"
@@ -67,24 +67,23 @@ rm -rf example/ios/Runner.xcworkspace/xcshareddata/swiftpm
 #    paths, system frameworks or vendored frameworks; see doc/MAINTAINERS.md
 #    ("Test Build") for the recipe.
 
-# 5. Android
+# 5. Android. Match CI's Flutter channel and Gradle runtime JDK. The Android
+# source/bytecode target is independent of the JDK that runs release lint.
 (cd example && flutter build apk --release)
+(cd example/android && ./gradlew :flutter_meta_wearables_dat:testDebugUnitTest :app:testDebugUnitTest)
+python3 scripts/check-android-audio-tests.py
 
 # 6. Publish dry-runs
 dart pub publish --dry-run
 (cd flutter_meta_wearables_dat_mock_device && dart pub publish --dry-run)
 
-# 7. Put the maintainer's global setting back exactly as found
-[ "$SPM_WAS" = "true" ] && flutter config --enable-swift-package-manager \
-                        || flutter config --no-enable-swift-package-manager
-flutter config --list | grep swift-package-manager   # confirm it matches $SPM_WAS
+# 7. Confirm the global setting is still the value recorded in step 0.
+flutter config --list | grep swift-package-manager
 ```
 
-A dry-run warning about uncommitted changes is expected and fine. Any other warning is not.
+For the CocoaPods check, Flutter on macOS supports `XDG_CONFIG_HOME` when the legacy `~/.flutter_settings` file is absent. In a subshell, export `XDG_CONFIG_HOME="$(mktemp -d)"` and run `flutter config --no-enable-swift-package-manager` **before** scaffolding the scratch app. Keep that environment for its pub and build commands. Confirm both plugin versions in its `ios/Podfile.lock`. If a legacy settings file takes precedence, back it up and restore it exactly, including an unset SwiftPM preference.
 
-Step 0/7 matter because the podspec check in step 4 flips the global setting: if the maintainer
-normally works with SPM enabled, finishing the run with it disabled silently changes how *their
-other projects* build. The example app itself is immune — it pins the resolver in its own pubspec.
+A dry-run warning about uncommitted package files is expected. Repeat both dry-runs from the clean commit before pushing.
 
 ## Trap: the build rewrites `example/pubspec.lock` on a mismatched Flutter
 
