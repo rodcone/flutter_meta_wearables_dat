@@ -39,7 +39,7 @@ No app-side platform-channel or native video-rendering code, JPEG encoding, or D
 
 ```yaml
 dependencies:
-  flutter_meta_wearables_dat: ^1.1.0
+  flutter_meta_wearables_dat: ^1.1.1
 ```
 
 ### 2. Configure iOS or Android
@@ -729,8 +729,8 @@ Meta gates registration on real glasses, so during development it's often handy 
 ```yaml
 # pubspec.yaml — add only in dev/staging builds
 dependencies:
-  flutter_meta_wearables_dat: 1.1.0
-  flutter_meta_wearables_dat_mock_device: 1.1.0
+  flutter_meta_wearables_dat: 1.1.1
+  flutter_meta_wearables_dat_mock_device: 1.1.1
 ```
 
 Pin both packages to the same exact version and upgrade them together. Mixed iOS framework versions are unsupported and can prevent the app from launching.

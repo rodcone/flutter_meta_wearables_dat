@@ -1,3 +1,7 @@
+## 1.1.1
+
+- Update the iOS MockDeviceKit framework and Android mock-device dependency to DAT 1.1.1. Use this version with `flutter_meta_wearables_dat` 1.1.1.
+
 ## 1.1.0
 
 - Fix Android mock photo capture when the host passes a local image path, including paths returned by the example photo picker.

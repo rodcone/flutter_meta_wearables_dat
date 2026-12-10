@@ -1,3 +1,7 @@
+## 1.1.1
+
+- Upgrade to Meta Wearables DAT 1.1.1 on iOS and Android. Camera streams can now exceed 500 kbps when the connection supports a higher bitrate. Existing streaming calls pick up the fix after rebuilding the app.
+
 ## 1.1.0
 
 - Upgrade the iOS and Android SDKs to DAT 1.1.0. Wait for registration before starting a session. A refused session emits `notRegistered` on the stream error channel. Unregistering stops active sessions.
