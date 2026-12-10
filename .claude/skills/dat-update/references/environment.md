@@ -86,9 +86,11 @@ dart pub publish --dry-run
 flutter config --list | grep swift-package-manager
 ```
 
-For the CocoaPods check, Flutter on macOS supports `XDG_CONFIG_HOME` when the legacy `~/.flutter_settings` file is absent. In a subshell, export `XDG_CONFIG_HOME="$(mktemp -d)"` and run `flutter config --no-enable-swift-package-manager` **before** scaffolding the scratch app. Keep that environment for its pub and build commands. Confirm both plugin versions in its `ios/Podfile.lock`. If a legacy settings file takes precedence, back it up and restore it exactly, including an unset SwiftPM preference.
+On macOS, use a separate temporary `XDG_CONFIG_HOME` in each build's subshell to isolate Flutter settings. If `~/.flutter_settings` exists, Flutter reads and writes that file even with `XDG_CONFIG_HOME` set. Back it up before changing either setting and restore the original file on exit, including when the build fails. This preserves unset SwiftPM and JDK preferences too.
 
-If Flutter has a saved `jdk-dir`, it takes precedence over `JAVA_HOME` for the Android build. Use a separate temporary `XDG_CONFIG_HOME` and set `flutter config --jdk-dir <CI-compatible JDK home>` there before building. Lint's `List.removeLast()` failure on JDK 17 requires the CI JDK (currently 21).
+For the CocoaPods consumer, run `flutter config --no-enable-swift-package-manager` in that subshell before scaffolding the app. Keep the same environment for pub and build commands. Confirm both plugin versions in `ios/Podfile.lock`.
+
+For the Android build, a saved `jdk-dir` takes precedence over `JAVA_HOME`. In the Android subshell, use `flutter config --jdk-dir <CI-compatible JDK home>` to select the CI runtime (currently JDK 21). Release lint can fail on JDK 17 at `List.removeLast()`.
 
 A dry-run warning about uncommitted package files is expected. Repeat both dry-runs from the clean commit before pushing.
 
