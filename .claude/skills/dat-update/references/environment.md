@@ -19,7 +19,12 @@ git -C "$IOS" archive "$VERSION" \
 
 # 2. Verify all three arrived with both slices before touching the vendored copies
 for fw in MWDATCore MWDATCamera MWDATMockDevice; do
-  [ -d "$STAGE/$fw.xcframework/ios-arm64" ] || { echo "FAIL: $fw missing device slice"; exit 1; }
+  simulator=ios-arm64_x86_64-simulator
+  [ -d "$STAGE/$fw.xcframework/$simulator" ] || simulator=ios-arm64-simulator
+  for slice in ios-arm64 "$simulator"; do
+    binary="$STAGE/$fw.xcframework/$slice/$fw.framework/$fw"
+    lipo "$binary" -verify_arch arm64 || { echo "FAIL: $binary needs arm64"; exit 1; }
+  done
 done
 
 # 3. Swap
@@ -82,6 +87,8 @@ flutter config --list | grep swift-package-manager
 ```
 
 For the CocoaPods check, Flutter on macOS supports `XDG_CONFIG_HOME` when the legacy `~/.flutter_settings` file is absent. In a subshell, export `XDG_CONFIG_HOME="$(mktemp -d)"` and run `flutter config --no-enable-swift-package-manager` **before** scaffolding the scratch app. Keep that environment for its pub and build commands. Confirm both plugin versions in its `ios/Podfile.lock`. If a legacy settings file takes precedence, back it up and restore it exactly, including an unset SwiftPM preference.
+
+If Flutter has a saved `jdk-dir`, it takes precedence over `JAVA_HOME` for the Android build. Use a separate temporary `XDG_CONFIG_HOME` and set `flutter config --jdk-dir <CI-compatible JDK home>` there before building. Lint's `List.removeLast()` failure on JDK 17 requires the CI JDK (currently 21).
 
 A dry-run warning about uncommitted package files is expected. Repeat both dry-runs from the clean commit before pushing.
 
