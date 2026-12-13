@@ -46,6 +46,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -56,6 +57,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** MetaWearablesDatPlugin */
 class MetaWearablesDatPlugin internal constructor(
+        private val registrationStates: () -> Flow<RegistrationState>,
         private val initializeSdk: (Application) -> Unit,
         private val createDeviceSession: (DeviceSelector) -> DatResult<DeviceSession, DeviceSessionError>,
 ) :
@@ -66,6 +68,7 @@ class MetaWearablesDatPlugin internal constructor(
         PluginRegistry.RequestPermissionsResultListener {
 
     constructor() : this(
+            registrationStates = { Wearables.registrationState },
             initializeSdk = { Wearables.initialize(it) },
             createDeviceSession = { Wearables.createSession(it) },
     )
@@ -1690,7 +1693,7 @@ class MetaWearablesDatPlugin internal constructor(
                     // DAT 1.1 stops sessions on unregistration even when the
                     // paired glasses stay connected. Release our texture and
                     // frame subscriptions on either kind of loss.
-                    combine(deviceSelector().activeDeviceFlow(), Wearables.registrationState) {
+                    combine(deviceSelector().activeDeviceFlow(), registrationStates()) {
                         device, registration ->
                         device == null ||
                                 registration == RegistrationState.AVAILABLE ||

@@ -8,6 +8,7 @@ import com.meta.wearable.dat.core.session.DeviceSessionState
 import com.meta.wearable.dat.core.types.DatResult
 import com.meta.wearable.dat.core.types.DeviceIdentifier
 import com.meta.wearable.dat.core.types.DeviceSessionError
+import com.meta.wearable.dat.core.types.RegistrationState
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -66,9 +67,14 @@ class DeviceSessionLifecycleTest {
     }
 
     private fun plugin(
+            registration: MutableStateFlow<RegistrationState> = MutableStateFlow(RegistrationState.REGISTERED),
             create: () -> DatResult<DeviceSession, DeviceSessionError>,
     ): MetaWearablesDatPlugin {
-        val plugin = MetaWearablesDatPlugin(initializeSdk = {}, createDeviceSession = { create() })
+        val plugin = MetaWearablesDatPlugin(
+                registrationStates = { registration },
+                initializeSdk = {},
+                createDeviceSession = { create() },
+        )
         plugins.add(plugin)
         setField(plugin, "application", mock(Application::class.java))
         setField(plugin, "btPermissionsGranted", true)
@@ -155,6 +161,25 @@ class DeviceSessionLifecycleTest {
             verify(result, never()).success(any())
             assertNull(field(plugin, "session"))
         }
+    }
+
+    @Test
+    fun `unregistration ends the device session even with no camera and glasses still present`() = runTest {
+        val registration = MutableStateFlow(RegistrationState.REGISTERED)
+        val session = Session()
+        val plugin = plugin(registration) { DatResult.success(session.sdk) }
+        val states = events(plugin)
+        call(plugin, "startDeviceSession")
+        runCurrent()
+        assertEquals("started", states.last())
+        states.clear()
+
+        registration.value = RegistrationState.AVAILABLE
+        runCurrent()
+
+        verify(session.sdk).stop()
+        assertEquals(listOf("stopping", "stopped"), states)
+        assertNull(field(plugin, "session"))
     }
 
     @Test
