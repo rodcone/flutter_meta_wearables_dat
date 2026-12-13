@@ -1,3 +1,9 @@
+## Unreleased
+
+- Add separate device connection and camera stream lifecycle APIs, including parent-state events while no camera is attached.
+- Serialize lifecycle commands and cancel pending starts when a stop is requested; retain existing combined streaming APIs.
+- Android: clean up timed-out device starts, retain session ownership until shutdown is confirmed, emit ordered device-stop events, and preserve `STREAM_ERROR` for legacy connection failures.
+
 ## 1.1.1
 
 - Upgrade to Meta Wearables DAT 1.1.1 on iOS and Android. Camera streams can now exceed 500 kbps when the connection supports a higher bitrate. Existing streaming calls pick up the fix after rebuilding the app.
