@@ -9,8 +9,6 @@ import MWDATCore
 import UIKit
 
 /// Specifies how decoded audio is delivered with a camera streaming session.
-///
-/// @Unpublishable
 public enum AudioCodec : Sendable {
 
     /// Apple Standard PCM (Float32 native-endian) with specified sample rate and number of channels.
@@ -19,8 +17,6 @@ public enum AudioCodec : Sendable {
 
 /// Represents a single frame of audio data from a Meta Wearables device.
 /// Contains a PCM buffer with audio samples and timing information.
-///
-/// @Unpublishable
 public struct AudioFrame : @unchecked Sendable {
 
     /// The PCM buffer containing the audio sample data.
@@ -33,8 +29,6 @@ public struct AudioFrame : @unchecked Sendable {
 /// Supported audio sample rates for streaming from Meta Wearables devices.
 ///
 /// The available sample rates are constrained to values supported by the device hardware.
-///
-/// @Unpublishable
 @frozen public enum AudioSampleRate : UInt, Sendable, CaseIterable {
 
     /// 16,000 Hz — suitable for speech/voice applications.
@@ -140,8 +134,6 @@ final public class Camera : Sendable {
     /// Its lifecycle is bound to this camera: stopping the camera stops photo capture. Photo and
     /// Stream compete for the camera hardware and cannot capture simultaneously — stop one before
     /// starting the other. This API is available in development and beta release channels.
-    ///
-    /// @Unpublishable
     final public let photo: MWDATCamera.Photo
 
     /// The current lifecycle state of this camera.
@@ -232,8 +224,6 @@ extension CameraState : BitwiseCopyable {
 }
 
 /// Audio codec configuration for streaming sessions.
-///
-/// @Unpublishable
 @objc(MWDATAudioCodec) final public class ObjC_AudioCodec : NSObject, Sendable {
 
     /// The sample rate in Hz.
@@ -262,6 +252,12 @@ extension CameraState : BitwiseCopyable {
     /// The video streaming child, owned by this camera.
     @objc final public let stream: MWDATCamera.ObjC_Stream
 
+    /// The standalone photo capture child, owned by this camera.
+    ///
+    /// Photo and Stream compete for the camera hardware and cannot capture simultaneously — stop one
+    /// before starting the other. This API is available in development and beta release channels.
+    @objc final public let photo: MWDATCamera.ObjC_Photo
+
     /// Stops this camera and its child features, releasing resources and detaching from the parent
     /// session. Calling ``stop()`` on an already-stopped camera is a no-op.
     @objc final public func stop()
@@ -275,6 +271,80 @@ extension CameraState : BitwiseCopyable {
 
     /// Cancels the listener subscription.
     @objc final public func cancel()
+
+    @objc deinit
+}
+
+/// Objective-C bridge for standalone photo capture from connected wearables.
+///
+/// Obtain one via ``ObjC_Camera/photo``. Call ``start()`` before capturing, and ``stop()`` when
+/// finished; the same instance can be started again.
+@objc(MWDATPhoto) final public class ObjC_Photo : NSObject, Sendable {
+
+    /// A block invoked with the new state whenever this capability's state changes.
+    public typealias StateHandler = @Sendable @convention(block) (MWDATCamera.ObjC_PhotoState) -> Void
+
+    /// A block invoked with each captured photo.
+    public typealias PhotoHandler = @Sendable @convention(block) (MWDATCamera.ObjC_PhotoCaptureData) -> Void
+
+    /// A block invoked with each error emitted by this capability.
+    public typealias ErrorHandler = @Sendable @convention(block) (MWDATCamera.ObjC_PhotoError) -> Void
+
+    /// A block invoked as an in-flight photo transfer progresses.
+    public typealias TransferProgressHandler = @Sendable @convention(block) (MWDATCamera.ObjC_PhotoTransferProgress) -> Void
+
+    @objc deinit
+
+    /// Callback invoked when the photo capability state changes.
+    @objc final public var onStateChanged: MWDATCamera.ObjC_Photo.StateHandler?
+
+    /// Callback invoked when a captured photo arrives.
+    @objc final public var onPhotoCaptured: MWDATCamera.ObjC_Photo.PhotoHandler?
+
+    /// Callback invoked when the photo capability emits an error.
+    @objc final public var onError: MWDATCamera.ObjC_Photo.ErrorHandler?
+
+    /// Callback invoked as an in-flight photo transfer progresses.
+    @objc final public var onTransferProgress: MWDATCamera.ObjC_Photo.TransferProgressHandler?
+
+    /// Starts the photo capability.
+    @objc final public func start()
+
+    /// Stops the photo capability. The same instance can be started again.
+    @objc final public func stop()
+
+    /// Captures a photo at medium resolution and medium quality.
+    @objc final public func capturePhoto()
+
+    /// Captures a photo at the given resolution and quality.
+    @objc(capturePhotoWithResolution:quality:) final public func capturePhoto(resolution: MWDATCamera.ObjC_PhotoResolution, quality: MWDATCamera.ObjC_PhotoQuality)
+
+    /// Adds a listener for photo capability state changes.
+    @objc final public func addStateListener(_ listener: @escaping @Sendable (MWDATCamera.ObjC_PhotoState) -> Void) -> MWDATCamera.ObjC_PhotoListenerToken
+
+    /// Adds a listener for captured photos.
+    @objc final public func addPhotoListener(_ listener: @escaping @Sendable (MWDATCamera.ObjC_PhotoCaptureData) -> Void) -> MWDATCamera.ObjC_PhotoListenerToken
+
+    /// Adds a listener for photo capability errors.
+    @objc final public func addErrorListener(_ listener: @escaping @Sendable (MWDATCamera.ObjC_PhotoError) -> Void) -> MWDATCamera.ObjC_PhotoListenerToken
+
+    /// Adds a listener for photo transfer progress.
+    @objc final public func addTransferProgressListener(_ listener: @escaping @Sendable (MWDATCamera.ObjC_PhotoTransferProgress) -> Void) -> MWDATCamera.ObjC_PhotoListenerToken
+}
+
+/// A photo captured from the glasses through the standalone capture capability.
+///
+/// Distinct from ``ObjC_PhotoData``, which carries a photo captured from an active video stream.
+@objc(MWDATPhotoCaptureData) final public class ObjC_PhotoCaptureData : NSObject, Sendable {
+
+    /// The encoded image bytes.
+    @objc final public let imageData: Data
+
+    /// Capture metadata supplied by the device, or `nil` when the device sent none.
+    @objc final public let metadata: Data?
+
+    /// The time at which the device captured the photo.
+    @objc final public let timestamp: Date
 
     @objc deinit
 }
@@ -356,6 +426,322 @@ extension ObjC_PhotoCaptureFormat : BitwiseCopyable {
     /// Creates a UIImage from the photo data.
     /// - Returns: A UIImage, or nil if the data cannot be converted.
     @objc final public var image: UIImage? { get }
+
+    @objc deinit
+}
+
+/// Errors that can occur during the lifecycle of a standalone photo capture capability.
+@objc(MWDATPhotoError) public enum ObjC_PhotoError : Int, Sendable {
+
+    /// The session is not in a valid state to perform the requested operation.
+    case notReady
+
+    /// A photo capture attempt failed.
+    case captureFailure
+
+    /// The session could not be started due to a transport setup failure.
+    case sessionSetupFailed
+
+    /// The device rejected the request because a capture is already in progress.
+    case busy
+
+    /// The device reported that its capture service is unavailable.
+    case serviceUnavailable
+
+    /// The device denied the capture because camera permission was not granted.
+    case permissionDenied
+
+    /// The device refused the capture because its thermal, power, or battery state is critical.
+    case deviceHealthCritical
+
+    /// The device disconnected.
+    case deviceDisconnected
+
+    /// Creates a new instance with the specified raw value.
+    ///
+    /// If there is no value of the type that corresponds with the specified raw
+    /// value, this initializer returns `nil`. For example:
+    ///
+    ///     enum PaperSize: String {
+    ///         case A4, A5, Letter, Legal
+    ///     }
+    ///
+    ///     print(PaperSize(rawValue: "Legal"))
+    ///     // Prints "Optional(PaperSize.Legal)"
+    ///
+    ///     print(PaperSize(rawValue: "Tabloid"))
+    ///     // Prints "nil"
+    ///
+    /// - Parameter rawValue: The raw value to use for the new instance.
+    public init?(rawValue: Int)
+
+    /// The raw type that can be used to represent all values of the conforming
+    /// type.
+    ///
+    /// Every distinct value of the conforming type has a corresponding unique
+    /// value of the `RawValue` type, but there may be values of the `RawValue`
+    /// type that don't have a corresponding value of the conforming type.
+    public typealias RawValue = Int
+
+    /// The corresponding value of the raw type.
+    ///
+    /// A new instance initialized with `rawValue` will be equivalent to this
+    /// instance. For example:
+    ///
+    ///     enum PaperSize: String {
+    ///         case A4, A5, Letter, Legal
+    ///     }
+    ///
+    ///     let selectedSize = PaperSize.Letter
+    ///     print(selectedSize.rawValue)
+    ///     // Prints "Letter"
+    ///
+    ///     print(selectedSize == PaperSize(rawValue: selectedSize.rawValue)!)
+    ///     // Prints "true"
+    public var rawValue: Int { get }
+}
+
+extension ObjC_PhotoError : Equatable {
+}
+
+extension ObjC_PhotoError : Hashable {
+}
+
+extension ObjC_PhotoError : RawRepresentable {
+}
+
+/// A token that can be used to cancel a photo listener subscription.
+@objc(MWDATPhotoListenerToken) final public class ObjC_PhotoListenerToken : NSObject, Sendable {
+
+    /// Cancels the listener subscription asynchronously.
+    ///
+    /// Listener callbacks already in flight may still run briefly after this method returns.
+    @objc final public func cancel()
+
+    @objc deinit
+}
+
+/// The compression quality to use when capturing a photo from the glasses camera.
+@objc(MWDATPhotoQuality) @frozen public enum ObjC_PhotoQuality : Int, Sendable {
+
+    /// Highest compression, smallest file size.
+    case low
+
+    /// Balanced compression and image quality.
+    case medium
+
+    /// Lowest compression, best image quality.
+    case high
+
+    /// Creates a new instance with the specified raw value.
+    ///
+    /// If there is no value of the type that corresponds with the specified raw
+    /// value, this initializer returns `nil`. For example:
+    ///
+    ///     enum PaperSize: String {
+    ///         case A4, A5, Letter, Legal
+    ///     }
+    ///
+    ///     print(PaperSize(rawValue: "Legal"))
+    ///     // Prints "Optional(PaperSize.Legal)"
+    ///
+    ///     print(PaperSize(rawValue: "Tabloid"))
+    ///     // Prints "nil"
+    ///
+    /// - Parameter rawValue: The raw value to use for the new instance.
+    public init?(rawValue: Int)
+
+    /// The raw type that can be used to represent all values of the conforming
+    /// type.
+    ///
+    /// Every distinct value of the conforming type has a corresponding unique
+    /// value of the `RawValue` type, but there may be values of the `RawValue`
+    /// type that don't have a corresponding value of the conforming type.
+    public typealias RawValue = Int
+
+    /// The corresponding value of the raw type.
+    ///
+    /// A new instance initialized with `rawValue` will be equivalent to this
+    /// instance. For example:
+    ///
+    ///     enum PaperSize: String {
+    ///         case A4, A5, Letter, Legal
+    ///     }
+    ///
+    ///     let selectedSize = PaperSize.Letter
+    ///     print(selectedSize.rawValue)
+    ///     // Prints "Letter"
+    ///
+    ///     print(selectedSize == PaperSize(rawValue: selectedSize.rawValue)!)
+    ///     // Prints "true"
+    public var rawValue: Int { get }
+}
+
+extension ObjC_PhotoQuality : Equatable {
+}
+
+extension ObjC_PhotoQuality : Hashable {
+}
+
+extension ObjC_PhotoQuality : RawRepresentable {
+}
+
+extension ObjC_PhotoQuality : BitwiseCopyable {
+}
+
+/// The resolution to use when capturing a photo from the glasses camera.
+@objc(MWDATPhotoResolution) @frozen public enum ObjC_PhotoResolution : Int, Sendable {
+
+    /// 480p — smallest file size, fastest transfer.
+    case small
+
+    /// 720p — balanced size and transfer speed.
+    case medium
+
+    /// 1080p — high resolution capture.
+    case large
+
+    /// Native sensor resolution — highest resolution available.
+    case full
+
+    /// Creates a new instance with the specified raw value.
+    ///
+    /// If there is no value of the type that corresponds with the specified raw
+    /// value, this initializer returns `nil`. For example:
+    ///
+    ///     enum PaperSize: String {
+    ///         case A4, A5, Letter, Legal
+    ///     }
+    ///
+    ///     print(PaperSize(rawValue: "Legal"))
+    ///     // Prints "Optional(PaperSize.Legal)"
+    ///
+    ///     print(PaperSize(rawValue: "Tabloid"))
+    ///     // Prints "nil"
+    ///
+    /// - Parameter rawValue: The raw value to use for the new instance.
+    public init?(rawValue: Int)
+
+    /// The raw type that can be used to represent all values of the conforming
+    /// type.
+    ///
+    /// Every distinct value of the conforming type has a corresponding unique
+    /// value of the `RawValue` type, but there may be values of the `RawValue`
+    /// type that don't have a corresponding value of the conforming type.
+    public typealias RawValue = Int
+
+    /// The corresponding value of the raw type.
+    ///
+    /// A new instance initialized with `rawValue` will be equivalent to this
+    /// instance. For example:
+    ///
+    ///     enum PaperSize: String {
+    ///         case A4, A5, Letter, Legal
+    ///     }
+    ///
+    ///     let selectedSize = PaperSize.Letter
+    ///     print(selectedSize.rawValue)
+    ///     // Prints "Letter"
+    ///
+    ///     print(selectedSize == PaperSize(rawValue: selectedSize.rawValue)!)
+    ///     // Prints "true"
+    public var rawValue: Int { get }
+}
+
+extension ObjC_PhotoResolution : Equatable {
+}
+
+extension ObjC_PhotoResolution : Hashable {
+}
+
+extension ObjC_PhotoResolution : RawRepresentable {
+}
+
+extension ObjC_PhotoResolution : BitwiseCopyable {
+}
+
+/// The lifecycle state of a standalone photo capture capability.
+@objc(MWDATPhotoState) @frozen public enum ObjC_PhotoState : Int, Sendable {
+
+    /// The capability is not started, or it has been torn down.
+    case stopped
+
+    /// The capability is connecting to the device.
+    case starting
+
+    /// The capability is active and photos can be captured.
+    case started
+
+    /// The capability is tearing down.
+    case stopping
+
+    /// Creates a new instance with the specified raw value.
+    ///
+    /// If there is no value of the type that corresponds with the specified raw
+    /// value, this initializer returns `nil`. For example:
+    ///
+    ///     enum PaperSize: String {
+    ///         case A4, A5, Letter, Legal
+    ///     }
+    ///
+    ///     print(PaperSize(rawValue: "Legal"))
+    ///     // Prints "Optional(PaperSize.Legal)"
+    ///
+    ///     print(PaperSize(rawValue: "Tabloid"))
+    ///     // Prints "nil"
+    ///
+    /// - Parameter rawValue: The raw value to use for the new instance.
+    public init?(rawValue: Int)
+
+    /// The raw type that can be used to represent all values of the conforming
+    /// type.
+    ///
+    /// Every distinct value of the conforming type has a corresponding unique
+    /// value of the `RawValue` type, but there may be values of the `RawValue`
+    /// type that don't have a corresponding value of the conforming type.
+    public typealias RawValue = Int
+
+    /// The corresponding value of the raw type.
+    ///
+    /// A new instance initialized with `rawValue` will be equivalent to this
+    /// instance. For example:
+    ///
+    ///     enum PaperSize: String {
+    ///         case A4, A5, Letter, Legal
+    ///     }
+    ///
+    ///     let selectedSize = PaperSize.Letter
+    ///     print(selectedSize.rawValue)
+    ///     // Prints "Letter"
+    ///
+    ///     print(selectedSize == PaperSize(rawValue: selectedSize.rawValue)!)
+    ///     // Prints "true"
+    public var rawValue: Int { get }
+}
+
+extension ObjC_PhotoState : Equatable {
+}
+
+extension ObjC_PhotoState : Hashable {
+}
+
+extension ObjC_PhotoState : RawRepresentable {
+}
+
+extension ObjC_PhotoState : BitwiseCopyable {
+}
+
+/// Progress of an in-flight photo transfer from the glasses.
+@objc(MWDATPhotoTransferProgress) final public class ObjC_PhotoTransferProgress : NSObject, Sendable {
+
+    /// Bytes received so far.
+    @objc final public let bytesReceived: UInt64
+
+    /// Total bytes expected for this transfer.
+    @objc final public let totalBytes: UInt64
+
+    /// Progress in the range `[0.0, 1.0]`.
+    @objc final public let fraction: Double
 
     @objc deinit
 }
@@ -493,8 +879,6 @@ extension ObjC_PhotoCaptureFormat : BitwiseCopyable {
     ///   - resolution: The resolution for video streaming.
     ///   - frameRate: The target frame rate for streaming.
     ///   - audioCodec: The audio codec to use for streaming. Pass nil to disable audio.
-    ///
-    /// @Unpublishable
     @objc public init(videoCodec: MWDATCamera.ObjC_VideoCodec, resolution: MWDATCamera.ObjC_StreamingResolution, frameRate: Int, audioCodec: MWDATCamera.ObjC_AudioCodec?)
 
     @objc deinit
@@ -519,8 +903,6 @@ extension ObjC_PhotoCaptureFormat : BitwiseCopyable {
     case videoStreamingError
 
     /// Audio streaming encountered an error.
-    ///
-    /// @Unpublishable
     case audioStreamingError
 
     /// Camera permission was denied.
@@ -840,8 +1222,6 @@ extension ObjC_VideoCodec : BitwiseCopyable {
 /// > issued mid-startup is honored rather than dropped.
 ///
 /// This class is `Sendable` and safe to use from any thread or task.
-///
-/// @Unpublishable
 final public class Photo : Sendable {
 
     /// Publishes session lifecycle state changes, delivered asynchronously and in order. Retain the
@@ -890,8 +1270,6 @@ final public class Photo : Sendable {
 }
 
 /// A photo captured from the connected wearable device.
-///
-/// @Unpublishable
 public struct PhotoCaptureData : Sendable {
 
     /// The raw image bytes (e.g. JPEG or HEIC).
@@ -972,8 +1350,6 @@ public struct PhotoData : Sendable {
 }
 
 /// Errors that can occur during the lifecycle of a ``Photo``.
-///
-/// @Unpublishable
 public enum PhotoError : MWDATCore.DatError {
 
     /// The session is not in a valid state to perform the requested operation.
@@ -1017,8 +1393,6 @@ public enum PhotoError : MWDATCore.DatError {
 /// - ``low``: Highest compression, smallest file size.
 /// - ``medium``: Balanced compression and image quality.
 /// - ``high``: Lowest compression, best image quality.
-///
-/// @Unpublishable
 public enum PhotoQuality : String, CaseIterable, Sendable {
 
     case low
@@ -1092,8 +1466,6 @@ extension PhotoQuality : RawRepresentable {
 /// - ``medium``: 720p — balanced size and transfer speed.
 /// - ``large``: 1080p — high resolution capture.
 /// - ``full``: Native sensor resolution (4032×3024) — highest resolution available.
-///
-/// @Unpublishable
 public enum PhotoResolution : String, CaseIterable, Sendable {
 
     case small
@@ -1164,8 +1536,6 @@ extension PhotoResolution : RawRepresentable {
 }
 
 /// The lifecycle state of a ``Photo``.
-///
-/// @Unpublishable
 public enum PhotoState : Sendable {
 
     /// The capability is idle and not connected to the device.
@@ -1225,8 +1595,6 @@ extension PhotoState : Hashable {
 }
 
 /// Progress of a file transfer for a captured photo.
-///
-/// @Unpublishable
 public struct PhotoTransferProgress : Sendable {
 
     public let bytesReceived: UInt64
@@ -1258,8 +1626,6 @@ final public class Stream : Sendable {
     final public var videoFramePublisher: any MWDATCore.Announcer<MWDATCamera.VideoFrame> { get }
 
     /// Publisher for audio frames received from the streaming session.
-    ///
-    /// @Unpublishable
     final public var audioFramePublisher: any MWDATCore.Announcer<MWDATCamera.AudioFrame> { get }
 
     /// Publisher for photo data captured during the streaming session.
@@ -1321,8 +1687,6 @@ public struct StreamConfiguration : Sendable {
     public let videoCodec: MWDATCamera.VideoCodec
 
     /// The audio codec (optional) to use for streaming.
-    ///
-    /// @Unpublishable
     public let audioCodec: MWDATCamera.AudioCodec?
 
     /// The resolution at which to stream video content.
@@ -1337,8 +1701,6 @@ public struct StreamConfiguration : Sendable {
     ///   - audioCodec: The audio codec to use for streaming.
     ///   - resolution: The resolution for video streaming.
     ///   - frameRate: The target frame rate for streaming.
-    ///
-    /// @Unpublishable
     public init(videoCodec: MWDATCamera.VideoCodec, audioCodec: MWDATCamera.AudioCodec?, resolution: MWDATCamera.StreamingResolution, frameRate: UInt)
 
     /// Creates a new stream session configuration with specified parameters.
@@ -1372,8 +1734,6 @@ public enum StreamError : MWDATCore.DatError, Equatable {
     case videoStreamingError
 
     /// Audio streaming encountered an error.
-    ///
-    /// @Unpublishable
     case audioStreamingError
 
     /// Camera permission was denied.

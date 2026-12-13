@@ -8,6 +8,7 @@ final class DeviceSessionStateStreamHandler: NSObject, FlutterStreamHandler {
   @MainActor
   func send(_ next: String) {
     assert(Thread.isMainThread, "Device-session events must use the platform thread.")
+    guard state != next else { return }
     state = next
     sink?(next)
   }

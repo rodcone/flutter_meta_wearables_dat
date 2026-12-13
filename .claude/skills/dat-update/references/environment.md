@@ -19,7 +19,12 @@ git -C "$IOS" archive "$VERSION" \
 
 # 2. Verify all three arrived with both slices before touching the vendored copies
 for fw in MWDATCore MWDATCamera MWDATMockDevice; do
-  [ -d "$STAGE/$fw.xcframework/ios-arm64" ] || { echo "FAIL: $fw missing device slice"; exit 1; }
+  simulator=ios-arm64_x86_64-simulator
+  [ -d "$STAGE/$fw.xcframework/$simulator" ] || simulator=ios-arm64-simulator
+  for slice in ios-arm64 "$simulator"; do
+    binary="$STAGE/$fw.xcframework/$slice/$fw.framework/$fw"
+    lipo "$binary" -verify_arch arm64 || { echo "FAIL: $binary needs arm64"; exit 1; }
+  done
 done
 
 # 3. Swap
@@ -39,7 +44,7 @@ If it fails after, `git checkout -- <Frameworks dir>` restores them — they are
 ## The full verification matrix
 
 Run all of it. Order matters only in that the SwiftPM build must be followed by the CocoaPods
-restore below.
+consumer check below.
 
 ```bash
 ROOT="$(git rev-parse --show-toplevel)"; cd "$ROOT"
@@ -67,24 +72,27 @@ rm -rf example/ios/Runner.xcworkspace/xcshareddata/swiftpm
 #    paths, system frameworks or vendored frameworks; see doc/MAINTAINERS.md
 #    ("Test Build") for the recipe.
 
-# 5. Android
+# 5. Android. Match CI's Flutter channel and Gradle runtime JDK. The Android
+# source/bytecode target is independent of the JDK that runs release lint.
 (cd example && flutter build apk --release)
+(cd example/android && ./gradlew :flutter_meta_wearables_dat:testDebugUnitTest :app:testDebugUnitTest)
+python3 scripts/check-android-audio-tests.py
 
 # 6. Publish dry-runs
 dart pub publish --dry-run
 (cd flutter_meta_wearables_dat_mock_device && dart pub publish --dry-run)
 
-# 7. Put the maintainer's global setting back exactly as found
-[ "$SPM_WAS" = "true" ] && flutter config --enable-swift-package-manager \
-                        || flutter config --no-enable-swift-package-manager
-flutter config --list | grep swift-package-manager   # confirm it matches $SPM_WAS
+# 7. Confirm the global setting is still the value recorded in step 0.
+flutter config --list | grep swift-package-manager
 ```
 
-A dry-run warning about uncommitted changes is expected and fine. Any other warning is not.
+On macOS, use a separate temporary `XDG_CONFIG_HOME` in each build's subshell to isolate Flutter settings. If `~/.flutter_settings` exists, Flutter reads and writes that file even with `XDG_CONFIG_HOME` set. Back it up before changing either setting and restore the original file on exit, including when the build fails. This preserves unset SwiftPM and JDK preferences too.
 
-Step 0/7 matter because the podspec check in step 4 flips the global setting: if the maintainer
-normally works with SPM enabled, finishing the run with it disabled silently changes how *their
-other projects* build. The example app itself is immune — it pins the resolver in its own pubspec.
+For the CocoaPods consumer, run `flutter config --no-enable-swift-package-manager` in that subshell before scaffolding the app. Keep the same environment for pub and build commands. Confirm both plugin versions in `ios/Podfile.lock`.
+
+For the Android build, a saved `jdk-dir` takes precedence over `JAVA_HOME`. In the Android subshell, use `flutter config --jdk-dir <CI-compatible JDK home>` to select the CI runtime (currently JDK 21). Release lint can fail on JDK 17 at `List.removeLast()`.
+
+A dry-run warning about uncommitted package files is expected. Repeat both dry-runs from the clean commit before pushing.
 
 ## Trap: the build rewrites `example/pubspec.lock` on a mismatched Flutter
 

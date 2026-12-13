@@ -210,6 +210,22 @@ public class MetaWearablesDatPlugin: NSObject, FlutterPlugin {
 
   public static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(name: "flutter_meta_wearables_dat", binaryMessenger: registrar.messenger())
+    let registrationStateChannel = FlutterEventChannel(name: "flutter_meta_wearables_dat/registration_state", binaryMessenger: registrar.messenger())
+    let activeDeviceChannel = FlutterEventChannel(name: "flutter_meta_wearables_dat/active_device", binaryMessenger: registrar.messenger())
+    let streamStateChannel = FlutterEventChannel(name: "flutter_meta_wearables_dat/stream_session_state", binaryMessenger: registrar.messenger())
+    let streamErrorChannel = FlutterEventChannel(name: "flutter_meta_wearables_dat/stream_session_errors", binaryMessenger: registrar.messenger())
+    let videoStreamSizeChannel = FlutterEventChannel(name: "flutter_meta_wearables_dat/video_stream_size", binaryMessenger: registrar.messenger())
+    let videoFramesChannel = FlutterEventChannel(name: "flutter_meta_wearables_dat/video_frames", binaryMessenger: registrar.messenger())
+    let audioFramesChannel = FlutterEventChannel(name: "flutter_meta_wearables_dat/audio_frames", binaryMessenger: registrar.messenger())
+    let deviceStateChannel = FlutterEventChannel(name: "flutter_meta_wearables_dat/device_state", binaryMessenger: registrar.messenger())
+    let deviceSessionChannel = FlutterEventChannel(name: "flutter_meta_wearables_dat/device_session_state", binaryMessenger: registrar.messenger())
+    if DATPrivacyMigration.blockIfRequired(on: channel, eventChannels: [
+      registrationStateChannel, activeDeviceChannel, streamStateChannel, streamErrorChannel,
+      videoStreamSizeChannel, videoFramesChannel, audioFramesChannel, deviceStateChannel, deviceSessionChannel,
+    ]) {
+      return
+    }
+
     let instance = MetaWearablesDatPlugin()
     instance.textureRegistry = registrar.textures()
     registrar.addMethodCallDelegate(instance, channel: channel)
@@ -219,10 +235,8 @@ public class MetaWearablesDatPlugin: NSObject, FlutterPlugin {
     // host that delivers both is deduplicated rather than double-handled.
     registrar.addApplicationDelegate(instance)
     // Event channel for registration state updates
-    let registrationStateChannel = FlutterEventChannel(name: "flutter_meta_wearables_dat/registration_state", binaryMessenger: registrar.messenger())
     registrationStateChannel.setStreamHandler(RegistrationStateStreamHandler())
     // Event channel for active device availability updates
-    let activeDeviceChannel = FlutterEventChannel(name: "flutter_meta_wearables_dat/active_device", binaryMessenger: registrar.messenger())
     let activeDeviceHandler = ActiveDeviceStreamHandler(deviceSelectorProvider: { [weak instance] in
       // Fall back to a fresh selector only if the plugin has been torn down —
       // in normal operation the shared instance is always used so the active
@@ -231,27 +245,20 @@ public class MetaWearablesDatPlugin: NSObject, FlutterPlugin {
     })
     instance.activeDeviceHandler = activeDeviceHandler
     activeDeviceChannel.setStreamHandler(activeDeviceHandler)
-    let deviceSessionChannel = FlutterEventChannel(name: "flutter_meta_wearables_dat/device_session_state", binaryMessenger: registrar.messenger())
     deviceSessionChannel.setStreamHandler(instance.deviceSessionStateHandler)
     // Event channels for stream session state and errors
-    let streamStateChannel = FlutterEventChannel(name: "flutter_meta_wearables_dat/stream_session_state", binaryMessenger: registrar.messenger())
     streamStateChannel.setStreamHandler(instance.streamStateHandler)
-    let streamErrorChannel = FlutterEventChannel(name: "flutter_meta_wearables_dat/stream_session_errors", binaryMessenger: registrar.messenger())
     streamErrorChannel.setStreamHandler(instance.streamErrorHandler)
     // Event channel for video frame dimensions (used by Dart to drive AspectRatio).
-    let videoStreamSizeChannel = FlutterEventChannel(name: "flutter_meta_wearables_dat/video_stream_size", binaryMessenger: registrar.messenger())
     videoStreamSizeChannel.setStreamHandler(instance.videoStreamSizeHandler)
     // Event channel for per-frame video samples. Serialization is skipped
     // entirely when no subscriber is attached, so this is zero-cost for apps
     // that don't opt in to background streaming.
-    let videoFramesChannel = FlutterEventChannel(name: "flutter_meta_wearables_dat/video_frames", binaryMessenger: registrar.messenger())
     videoFramesChannel.setStreamHandler(instance.videoFrameHandler)
     // Event channel for the glasses' microphone audio (16-bit PCM, mono, 16 kHz).
-    let audioFramesChannel = FlutterEventChannel(name: "flutter_meta_wearables_dat/audio_frames", binaryMessenger: registrar.messenger())
     audioFramesChannel.setStreamHandler(instance.audioFrameHandler)
     // Event channel for per-device state (thermal level). Tracks the active
     // device and switches subscription on device change.
-    let deviceStateChannel = FlutterEventChannel(name: "flutter_meta_wearables_dat/device_state", binaryMessenger: registrar.messenger())
     let deviceStateHandler = DeviceStateStreamHandler(deviceSelectorProvider: { [weak instance] in
       instance?.deviceSelector ?? AutoDeviceSelector(wearables: Wearables.shared)
     })
@@ -592,6 +599,8 @@ public class MetaWearablesDatPlugin: NSObject, FlutterPlugin {
           errorMessage = "Meta AI app is not installed. Please install it to proceed with registration."
         case .networkUnavailable:
           errorMessage = "Network connection is unavailable. Please check your internet connection and try again."
+        case .unauthorized:
+          errorMessage = "This app is not authorized to register with Meta Wearables."
         case .unknown:
           errorMessage = "An unknown error occurred during registration."
         @unknown default:
@@ -947,13 +956,15 @@ public class MetaWearablesDatPlugin: NSObject, FlutterPlugin {
     deviceSessionStateTask = Task { [weak self] in
       for await state in session.stateStream() {
         guard let self, self.deviceSession === session else { return }
-        self.deviceSessionStateHandler.send(String(describing: state))
-        if state == .stopped {
+        if state != .stopped {
+          self.deviceSessionStateHandler.send(String(describing: state))
+        } else {
           // DeviceSession stopped externally — tear down associated stream
           // and drop our reference. A fresh session is created on demand.
           await self.teardownStreamOnly()
           guard self.deviceSession === session else { return }
           self.deviceSession = nil
+          self.deviceSessionStateHandler.send("stopped")
           self.deviceSessionStateTask?.cancel()
           self.deviceSessionStateTask = nil
           self.deviceSessionErrorTask?.cancel()
@@ -1231,7 +1242,7 @@ public class MetaWearablesDatPlugin: NSObject, FlutterPlugin {
     streamTeardownGate.enter()
     defer { streamTeardownGate.leave() }
 
-    deviceSessionStateHandler.send("stopping")
+    if deviceSession != nil { deviceSessionStateHandler.send("stopping") }
     await teardownStreamOnly()
     deviceSessionStateTask?.cancel()
     deviceSessionStateTask = nil
@@ -2018,7 +2029,11 @@ public class MetaWearablesDatPlugin: NSObject, FlutterPlugin {
       // 1. Ensure a started DeviceSession exists.
       let deviceSession: DeviceSession
       do {
-        if cameraOnly, let connected = self.deviceSession {
+        if cameraOnly {
+          guard let connected = self.deviceSession, connected.state == .started else {
+            result(FlutterError(code: "DEVICE_SESSION_NOT_READY", message: "Device session ended during camera start.", details: nil))
+            return
+          }
           deviceSession = connected
         } else {
           deviceSession = try await ensureDeviceSessionStarted()

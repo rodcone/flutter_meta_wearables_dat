@@ -49,40 +49,36 @@ class HomeScreen extends StatelessWidget {
                     'freely, stay connected.',
               ),
               const Spacer(),
-              Column(
-                children: [
-                  Text(
-                    "You'll be redirected to the Meta AI app to confirm your "
-                    'connection.',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontSize: 14,
-                      color: Colors.grey,
-                    ),
-                    textAlign: TextAlign.center,
-                    softWrap: true,
-                  ),
-                  const SizedBox(height: 10),
-                  Consumer<DeviceProvider>(
-                    builder: (context, deviceProvider, _) {
-                      final registrationState =
-                          deviceProvider.registrationState;
-                      final isRegistering =
-                          registrationState == RegistrationState.registering;
-
-                      return MetaButton.text(
+              Consumer<DeviceProvider>(
+                builder: (context, device, _) {
+                  final error = device.registrationError;
+                  final isRegistering =
+                      device.registrationState == RegistrationState.registering;
+                  return Column(
+                    children: [
+                      Text(
+                        error ??
+                            "You'll be redirected to the Meta AI app to "
+                                'confirm your connection.',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          fontSize: 14,
+                          color: error == null
+                              ? Colors.grey
+                              : Theme.of(context).colorScheme.error,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 10),
+                      MetaButton.text(
                         text: isRegistering
                             ? 'Connecting...'
                             : 'Connect my glasses',
                         enabled: !isRegistering,
-                        onPressed: () {
-                          if (!isRegistering) {
-                            deviceProvider.startRegistration();
-                          }
-                        },
-                      );
-                    },
-                  ),
-                ],
+                        onPressed: device.startRegistration,
+                      ),
+                    ],
+                  );
+                },
               ),
             ],
           ),

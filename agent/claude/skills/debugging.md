@@ -44,17 +44,17 @@ If `startRegistration()` opens Meta AI but the app never returns:
 
 | Error code | Meaning | Action |
 |------------|---------|--------|
-| `thermalCritical` | Device thermal state critical | Streaming pauses automatically. Wait for device to cool down. |
+| `thermalCritical` | Device thermal state critical | Keep the texture if paused. If iOS refused startup, wait for the glasses to cool before retrying. |
 | `thermalEmergency` | Legacy code; DAT 1.0 uses `deviceThermalEmergency` on both platforms | Stream stopped. Wait for cool down before retrying. |
-| `peakPowerShutdown` | Device exceeded peak power limit | Stream stopped. Reduce streaming intensity / wait. |
-| `batteryCritical` | Device battery critically low | Stream stopped. Charge the glasses. |
-| `deviceThermalEmergency` / `devicePeakPowerShutdown` / `deviceBatteryCritical` | Device-session-level variants (the session itself went down, not just the stream) | Same actions as the stream-level variants; the plugin recreates the session on the next `startStreamSession()`. |
+| `peakPowerShutdown` | Device exceeded peak power limit | On Android keep a paused session. On iOS wait before restarting. |
+| `batteryCritical` | Device battery critically low | Charge the glasses. Follow stream state on Android. |
+| `deviceThermalEmergency` / `devicePeakPowerShutdown` / `deviceBatteryCritical` | Device-session-level variants (the session itself went down, not just the stream) | Clear the preview. When the glasses recover, start a new session. |
 | `deviceThermalCritical` | Device-session-level thermal warning — pauses like `thermalCritical`; the session stays up | Warn the user and keep rendering. Do not tear down. |
 | `datAppOnTheGlassesUpdateRequired` | The on-device DAT app needs updating before streaming can work | Call `MetaWearablesDat.openDATGlassesAppUpdate()` to bounce the user to Meta AI. |
 | `sessionEndedByDevice` | The device ended the session; the stream stops with it (**Android only**) | Tear the session down and let the user restart it. |
 | `capabilityDenied` | The device refused the requested capability (**Android only**) | Check permissions; re-request camera access. |
 | `dwaUnavailable` | The DAT Wearables App is unavailable on the glasses | Restart the glasses; check firmware. |
-| `hingesClosed` | Closed hinges; removal can also trigger it on some device/firmware combinations, but does not always stop streaming | If this error occurs, clear the ended preview and start a new session once the glasses are ready. The SDK does not auto-resume. |
+| `hingesClosed` | Closed hinges; removal can also trigger it on some device/firmware combinations, but does not always stop streaming | On Android keep the texture while paused. On iOS clear the ended preview and allow a fresh start. |
 | `permissionDenied` | Camera permission denied | Request permission again or guide user to settings. |
 | `deviceNotConnected` | Device disconnected | Check Bluetooth connection, restart glasses if needed. |
 | `deviceNotFound` | No matching device | Ensure glasses are paired and in range. |
@@ -68,7 +68,7 @@ Photo-capture failure never reaches this stream — it rejects the `capturePhoto
 
 ### Frozen video after an error
 
-A `Texture` widget keeps showing its last frame forever if you only surface the error. For codes that leave the stream dead with no auto-resume — `hingesClosed`, `permissionDenied`, `thermalEmergency`, `peakPowerShutdown`, `batteryCritical`, `deviceThermalEmergency`, `devicePeakPowerShutdown`, `deviceBatteryCritical`, `sessionEndedByDevice` — **tear the session down**: clear your texture ID and streaming flag so the placeholder renders and Start is available again. Losing the active device mid-stream needs the same handling, and it arrives on `activeDeviceStream()` rather than as an error.
+Clear the texture and streaming flag on terminal errors such as `permissionDenied`, `deviceThermalEmergency`, `devicePeakPowerShutdown`, `deviceBatteryCritical`, `sessionEndedByDevice` or `insufficientSDKVersion`. On Android, stream-level `hingesClosed`, `thermalCritical`, `batteryCritical` and `peakPowerShutdown` can explain a pause. Keep the texture while paused and follow the stream state. On iOS, heat, low battery or peak power can prevent a stream from starting. A terminal `stopped` clears the preview on either platform.
 
 ### Frozen video with no error at all
 
@@ -76,7 +76,7 @@ Distinct from the above, and the reason `frameStalled` exists. Both SDKs can sto
 
 The plugin watches for this and emits `frameStalled` after ~1.5 seconds without a frame. Handle it by restarting the session; it does not clear itself. To observe frame delivery directly rather than wait for the code, subscribe to `videoFramesStream()` — it is emitted before the background gate, the FPS throttle and any decode on both platforms. Do **not** detect a freeze by rasterising with `captureStreamFrame()` and comparing pixels: a frozen stream is byte-identical to a camera pointed at something still.
 
-Do **not** tear down on `thermalCritical` / `deviceThermalCritical`: those pause the stream and leave the session up, so the stream can resume on its own. Surface them as a warning and keep rendering.
+Follow `streamSessionStateStream()` to distinguish a paused session from a stopped one.
 
 ## Android-specific issues
 

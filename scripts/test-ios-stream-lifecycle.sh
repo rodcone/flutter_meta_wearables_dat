@@ -22,3 +22,16 @@ swiftc -swift-version 5 -warnings-as-errors -parse-as-library \
   scripts/tests/ios_stream_lifecycle/AudioTests.swift \
   -o "$test_dir/audio-tests"
 "$test_dir/audio-tests"
+# A real linked Info.plist exercises Bundle.main as used by both registrars.
+plutil -create xml1 "$test_dir/legacy.plist"
+plutil -insert MWDAT -dictionary "$test_dir/legacy.plist"
+plutil -insert MWDAT.CrashReporting -dictionary "$test_dir/legacy.plist"
+plutil -insert MWDAT.CrashReporting.OptOut -bool YES "$test_dir/legacy.plist"
+swiftc -swift-version 5 -warnings-as-errors -parse-as-library \
+  -I "$test_dir" -L "$test_dir" -lFlutter \
+  -Xlinker -rpath -Xlinker "$test_dir" \
+  -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$test_dir/legacy.plist" \
+  "$sources/DATPrivacyMigration.swift" \
+  scripts/tests/ios_stream_lifecycle/PrivacyTests.swift \
+  -o "$test_dir/privacy-tests"
+"$test_dir/privacy-tests"

@@ -60,30 +60,19 @@ class StreamSessionProvider extends ChangeNotifier {
   static const int _maxRecoveryAttempts = 3;
   static const Duration _recoveryWatchdog = Duration(seconds: 10);
 
-  // --- Terminal errors: the stream is dead and will not come back ---------
-  // The SDK does not auto-resume after these, so retrying is pointless — the
-  // user has to act (put the glasses back on, let them cool down, charge them).
-  // Left untouched, every one of these freezes the `Texture` widget on its last
-  // frame, because `_isStreaming`/`_textureId` stay set while no frame ever
-  // arrives again. Tearing the session down instead swaps the texture for the
-  // placeholder and re-enables Start.
-  //
-  // The device-session variants matter as much as the stream-level ones: since
-  // DAT 0.9.0 removed `StreamError.THERMAL_EMERGENCY`, a thermal emergency on
-  // Android arrives *only* as `deviceThermalEmergency`. And on iOS the plugin
-  // detaches the state handler before stopping the stream, so there is no
-  // terminal `stopped` event to fall back on.
-  //
-  // Deliberately excluded: `thermalCritical` / `deviceThermalCritical`. Those
-  // pause the stream rather than ending it, and the UI already renders the
-  // `paused` state.
+  // Android DAT 1.1 uses these stream errors to explain a device pause.
+  // Keep the texture mounted so the same session can resume. Session-level
+  // shutdowns still require teardown on both platforms.
+  static bool _isTerminalStreamError(String code) => switch (code) {
+    'hingesClosed' ||
+    'peakPowerShutdown' ||
+    'batteryCritical' => defaultTargetPlatform != TargetPlatform.android,
+    _ => _terminalStreamErrors.contains(code),
+  };
+
   static const Set<String> _terminalStreamErrors = {
     'insufficientSDKVersion',
-    // stream-level
-    'hingesClosed',
     'permissionDenied',
-    'peakPowerShutdown',
-    'batteryCritical',
     // Legacy code: DAT 1.0 uses `deviceThermalEmergency` on both platforms.
     'thermalEmergency',
     // device-session-level
@@ -493,8 +482,7 @@ class StreamSessionProvider extends ChangeNotifier {
     // would swap the actionable message ("put your glasses back on") for a
     // generic one — while the placeholder still shows the original instruction.
     // Meta's own CameraAccess sample suppresses the same window.
-    if (_pendingUserAction != null &&
-        !_terminalStreamErrors.contains(error.code)) {
+    if (_pendingUserAction != null && !_isTerminalStreamError(error.code)) {
       debugPrint(
         '[MetaWearablesDAT] suppressing "${error.code}" during teardown',
       );
@@ -521,7 +509,7 @@ class StreamSessionProvider extends ChangeNotifier {
     // `thermalCritical`, which pauses rather than ends the stream (the UI
     // renders the `paused` state), and pre-stream failures like
     // `noEligibleDevice`, which arrive with nothing to tear down.
-    if (_terminalStreamErrors.contains(error.code)) {
+    if (_isTerminalStreamError(error.code)) {
       // Needs a physical fix — latch Start off until the user has done it.
       await _endSessionWithError(error, needsUserAction: true);
       return;

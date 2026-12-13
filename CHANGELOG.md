@@ -4,6 +4,17 @@
 - Serialize lifecycle commands and cancel pending starts when a stop is requested; retain existing combined streaming APIs.
 - Android: clean up timed-out device starts, retain session ownership until shutdown is confirmed, emit ordered device-stop events, and preserve `STREAM_ERROR` for legacy connection failures.
 
+## 1.1.1
+
+- Upgrade to Meta Wearables DAT 1.1.1 on iOS and Android. Camera streams can now exceed 500 kbps when the connection supports a higher bitrate. Existing streaming calls pick up the fix after rebuilding the app.
+
+## 1.1.0
+
+- Upgrade the iOS and Android SDKs to DAT 1.1.0. Wait for registration before starting a session. A refused session emits `notRegistered` on the stream error channel. Unregistering stops active sessions.
+- Handle registration refusal without a Meta AI redirect. On Android, subscribe to `registrationStateStream()` with an `onError` handler before starting registration to receive `PlatformException(code: 'unauthorized')`. On iOS, the registration Future reports `REGISTRATION_ERROR` with the SDK reason.
+- Android now explains stream pauses caused by folded glasses, heat, low battery or peak power. The example retains the preview during these pauses. On iOS, thermal, battery and peak-power stream-start refusals now carry specific reasons. The iOS SDK reports missing photo responses after 10 seconds.
+- **Host configuration:** DAT's analytics opt-out now covers crash reporting too. Core and mock block DAT initialization with `DAT_PRIVACY_MIGRATION_REQUIRED` when the old opt-out is true and the combined flag is missing or false. Set the combined flag to true and rebuild. See the README for both platforms.
+
 ## 1.0.1
 
 - Upgrade Meta Wearables DAT to 1.0.1 on iOS and Android. Android includes upstream fixes for HEVC buffer corruption and stream lag/stutter; iOS has no developer-facing SDK changes. The known intermittent iOS locked-background session termination remains unresolved.

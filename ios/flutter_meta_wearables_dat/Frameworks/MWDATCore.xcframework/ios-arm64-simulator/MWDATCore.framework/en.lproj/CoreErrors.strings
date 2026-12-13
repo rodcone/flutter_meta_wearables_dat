@@ -14,6 +14,7 @@
 
 /* Registration */
 "dat_error_registration_already_registered" = "User is already registered when attempting to register again";
+"dat_error_registration_unauthorized" = "The app is not authorized to register with Meta Wearables";
 "dat_error_registration_configuration_invalid" = "The Wearables Device Access Toolkit configuration is invalid or incomplete";
 "dat_error_registration_failed_to_register" = "Registration process failed for an unspecified reason";
 "dat_error_registration_failed_to_unregister" = "Unregistration process failed for an unspecified reason";
@@ -39,6 +40,7 @@
 "dat_error_session_ended_by_device" = "Session ended by device";
 "dat_error_session_idle" = "Session is idle. Start the session before adding capabilities";
 "dat_error_session_no_eligible_device" = "No eligible device available";
+"dat_error_session_not_registered" = "The app is not registered with AI glasses. Register it before starting a session.";
 "dat_error_session_peak_power_shutdown" = "Device peak power shutdown";
 "dat_error_session_insufficient_sdk_version" = "This app was built with an SDK version that is no longer supported by your glasses. Release a newer version of the app built with the current SDK.";
 "dat_error_session_thermal_critical" = "Device thermal state is critical";

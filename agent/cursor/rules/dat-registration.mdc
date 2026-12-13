@@ -22,3 +22,5 @@ globs: "**/*registration*.dart,**/*deep*link*.dart"
 Catch `PlatformException` with code `REGISTRATION_ERROR`. Details may contain: 0=alreadyRegistered, 1=configurationInvalid, 2=metaAINotInstalled, 3=networkUnavailable.
 
 See `example/lib/providers/device_provider.dart` for canonical pattern.
+
+On Android, listen to `registrationStateStream()` with an `onError` handler before calling `startRegistration()`. DAT reports an unauthorized app as a `PlatformException` with code `unauthorized` without opening Meta AI. On iOS the `startRegistration()` Future throws `REGISTRATION_ERROR` with the SDK reason.

@@ -26,10 +26,7 @@ internal data class FrameLiveness(
         val sinceFirstArrivalNanos: Long?,
         val framesArrived: Int,
         val framesPushed: Int,
-) {
-    val hasArrived: Boolean
-        get() = sinceArrivalNanos != null
-}
+)
 
 /**
  * Handles I420 → ARGB frame conversion, FPS throttling, and SurfaceTexture rendering.
@@ -110,16 +107,15 @@ internal class FrameProcessor {
         nextPushDueNanos = 0L
     }
 
-    /** A read of the frame clocks, relative to now. */
-    fun liveness(): FrameLiveness {
+    /** Ignore time spent paused when measuring a stall in the current streaming interval. */
+    fun liveness(streamingSinceNanos: Long): FrameLiveness {
         val now = System.nanoTime()
-        val arrival = lastArrivalNanos
-        val push = lastPushNanos
-        val first = firstArrivalNanos
+        fun age(timestamp: Long): Long? =
+                if (timestamp == 0L) null else now - maxOf(timestamp, streamingSinceNanos)
         return FrameLiveness(
-                sinceArrivalNanos = if (arrival == 0L) null else now - arrival,
-                sincePushNanos = if (push == 0L) null else now - push,
-                sinceFirstArrivalNanos = if (first == 0L) null else now - first,
+                sinceArrivalNanos = age(lastArrivalNanos),
+                sincePushNanos = age(lastPushNanos),
+                sinceFirstArrivalNanos = age(firstArrivalNanos),
                 framesArrived = framesArrived,
                 framesPushed = framesPushed,
         )

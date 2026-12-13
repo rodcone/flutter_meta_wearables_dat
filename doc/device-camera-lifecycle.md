@@ -1,6 +1,6 @@
 # Keep the device session connected between camera scans
 
-The device session and its camera capability have separate lifetimes on DAT 1.0.
+The device session and its camera capability have separate lifetimes on DAT 1.1.1. Wait for registration before connecting. Unregistering ends the device session even with no camera attached.
 
 ```dart
 // Subscribe before starting. Parent stops remain observable with no camera.

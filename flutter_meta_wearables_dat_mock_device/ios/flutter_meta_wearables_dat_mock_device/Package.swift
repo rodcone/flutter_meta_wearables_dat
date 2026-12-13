@@ -21,6 +21,7 @@ let package = Package(
             dependencies: [
                 "MWDATMockDevice",
                 .product(name: "FlutterFramework", package: "FlutterFramework"),
+                .product(name: "flutter-meta-wearables-dat", package: "flutter_meta_wearables_dat"),
                 .product(name: "MWDATCore", package: "flutter_meta_wearables_dat")
             ],
             linkerSettings: [

@@ -207,6 +207,8 @@ class StreamErrorStreamHandler: NSObject, FlutterStreamHandler {
 
   private static func map(deviceSessionError error: DeviceSessionError) -> (String, String) {
     switch error {
+    case .notRegistered:
+      return ("notRegistered", "Register this app with Meta AI before starting a device session.")
     case .noEligibleDevice:
       return ("noEligibleDevice", "No eligible device is available to start the session.")
     case .sessionAlreadyStopped:

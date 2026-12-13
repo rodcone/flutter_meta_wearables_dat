@@ -6,6 +6,7 @@ import com.meta.wearable.dat.camera.types.StreamState
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.view.TextureRegistry
 import kotlin.test.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -79,6 +80,66 @@ class AndroidAudioLifecycleTest {
             plugin.onMethodCall(MethodCall("startStreamSession", mapOf("audio" to false)), result)
             verify(result).error(eq("STREAM_ACTIVE"), anyString(), isNull())
             verifyNoInteractions(stream)
+        } finally { Dispatchers.resetMain() }
+    }
+
+    @Test fun `paused and newly resumed streams retain their texture until a genuine frame stall`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val plugin = MetaWearablesDatPlugin()
+            field(plugin, "application").set(plugin, mock(Application::class.java))
+            field(plugin, "btPermissionsGranted").set(plugin, true)
+            field(plugin, "streamAudioEnabled").set(plugin, true)
+            val stream = mock(Stream::class.java)
+            val state = MutableStateFlow(StreamState.STREAMING)
+            `when`(stream.state).thenReturn(state)
+            field(plugin, "stream").set(plugin, stream)
+            val texture = mock(TextureRegistry.SurfaceTextureEntry::class.java)
+            `when`(texture.id()).thenReturn(42L)
+            field(plugin, "textureEntry").set(plugin, texture)
+
+            val frames = field(plugin, "frameProcessor").get(plugin) as FrameProcessor
+            val beforePause = System.nanoTime() - 10_000_000_000L
+            for (name in listOf("firstArrivalNanos", "lastArrivalNanos", "lastPushNanos")) {
+                frames.javaClass.getDeclaredField(name).apply {
+                    isAccessible = true
+                    setLong(frames, beforePause)
+                }
+            }
+
+            fun invokePrivate(name: String) {
+                plugin.javaClass.getDeclaredMethod(name).apply { isAccessible = true }.invoke(plugin)
+            }
+            fun repeatStart() {
+                val result = mock(MethodChannel.Result::class.java)
+                plugin.onMethodCall(MethodCall("startStreamSession", mapOf("audio" to true)), result)
+                verify(result).success(42L)
+            }
+
+            invokePrivate("startFrameWatchdog")
+            try {
+                runCurrent()
+                state.value = StreamState.PAUSED
+                runCurrent()
+                repeatStart()
+
+                // No Flutter state listener and no resumed frame. A method
+                // call can see the SDK's new value before its collector runs.
+                state.value = StreamState.STREAMING
+                repeatStart()
+                runCurrent()
+                invokePrivate("checkForFrameStall")
+                assertFalse(field(plugin, "didReportFrameStall").getBoolean(plugin))
+                repeatStart()
+                verify(stream, never()).stop()
+                verify(texture, never()).release()
+
+                // A continued absence of frames after the new window must
+                // still trigger the watchdog, even without a single new frame.
+                field(plugin, "streamingSinceNanos").set(plugin, System.nanoTime() - 2_000_000_000L)
+                invokePrivate("checkForFrameStall")
+                assertTrue(field(plugin, "didReportFrameStall").getBoolean(plugin))
+            } finally { invokePrivate("cancelFrameWatchdog") }
         } finally { Dispatchers.resetMain() }
     }
 

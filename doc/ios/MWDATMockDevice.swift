@@ -12,8 +12,6 @@ import UIKit
 import simd
 
 /// A named hardware button.
-///
-/// @Unpublishable
 @frozen public enum ButtonType : Sendable, Equatable {
 
     /// The primary action button.
@@ -115,8 +113,6 @@ extension CameraFacing : Hashable {
 }
 
 /// The physical capture-button gesture.
-///
-/// @Unpublishable
 @frozen public enum CapturePressType : Sendable, Equatable {
 
     /// A single short press of the capture button. Defaults to capturing a photo.
@@ -173,8 +169,6 @@ extension CapturePressType : BitwiseCopyable {
 }
 
 /// The phase of a drag interaction.
-///
-/// @Unpublishable
 @frozen public enum DragAction : Sendable, Equatable {
 
     /// The pointer went down, beginning the drag.
@@ -313,8 +307,6 @@ extension GlassesModel : RawRepresentable {
 }
 
 /// The device surface that produced an input event.
-///
-/// @Unpublishable
 @frozen public enum InputSource : Sendable, Equatable {
 
     /// The capacitive touchpad on the glasses.
@@ -384,8 +376,6 @@ extension InputSource : BitwiseCopyable {
 /// This controls the photo file that the mock device returns when the SDK requests a capture. The
 /// image is delivered and correlated with its capture metadata exactly as a real device would, so
 /// your capture, progress, and error handling are exercised end to end.
-///
-/// @Unpublishable
 public protocol MockCameraCaptureKit : Sendable {
 
     /// Set the image file to return when a photo capture is triggered.
@@ -629,15 +619,25 @@ public protocol MockDeviceKitInterface : Sendable {
     var permissions: any MWDATMockDevice.MockPermissions { get }
 
     /// Starts a loopback-only test server on an available system-assigned port.
+    ///
+    /// Repeated calls return the port already running rather than failing, so independent
+    /// callers in one process do not need to coordinate.
     /// - Parameter portFilePath: Optional path to a file where the server port will be written.
     /// - Returns: The port number the server is listening on.
+    /// - Throws: ``MockDeviceKitError/testServerUnavailable`` when the server cannot start, or
+    ///   `CancellationError` when the calling task is cancelled.
     func startTestServer(portFilePath: String?) async throws -> UInt16
 
     /// Starts a loopback-only test server for mock device communication.
+    ///
+    /// Repeated calls for port `0` or for the active port return that port; requesting a
+    /// different port while the server is running fails.
     /// - Parameters:
     ///   - port: Requested loopback port. Port `0` requests an available system-assigned port.
     ///   - portFilePath: Optional path to a file where the server port will be written.
     /// - Returns: The port number the server is listening on.
+    /// - Throws: ``MockDeviceKitError/testServerUnavailable`` when the port is in use, differs from the
+    ///   running server's, or the server cannot start, or `CancellationError` when the calling task is cancelled.
     func startTestServer(port: UInt16, portFilePath: String?) async throws -> UInt16
 
     /// Stops the running test server.
@@ -649,10 +649,15 @@ extension MockDeviceKitInterface {
     public func enable()
 
     /// Starts a loopback-only test server for mock device communication.
+    ///
+    /// Repeated calls for port `0` or for the active port return that port; requesting a
+    /// different port while the server is running fails.
     /// - Parameters:
     ///   - port: Requested loopback port. Port `0` requests an available system-assigned port.
     ///   - portFilePath: Optional path to a file where the server port will be written.
     /// - Returns: The port number the server is listening on.
+    /// - Throws: ``MockDeviceKitError/testServerUnavailable`` when the port is in use, differs from the
+    ///   running server's, or the server cannot start, or `CancellationError` when the calling task is cancelled.
     public func startTestServer(port: UInt16, portFilePath: String?) async throws -> UInt16
 
     /// Starts the test server on a requested loopback port or an available port when omitted.
@@ -696,23 +701,15 @@ public protocol MockGlassesServices : Sendable {
     var captouch: any MWDATMockDevice.MockCaptouchKit { get }
 
     /// Configures standalone photo capture behavior for the simulated glasses.
-    ///
-    /// @Unpublishable
     var cameraCapture: any MWDATMockDevice.MockCameraCaptureKit { get }
 
     /// Injects synthetic Speech capability events.
-    ///
-    /// @Unpublishable
     var speech: any MWDATMockDevice.MockSpeechKit { get }
 
     /// Injects deterministic Motion samples.
-    ///
-    /// @Unpublishable
     var motion: any MWDATMockDevice.MockMotionKit { get }
 
     /// Injects synthetic Inputs capability events.
-    ///
-    /// @Unpublishable
     var input: any MWDATMockDevice.MockInputKit { get }
 
     /// Captures display payloads and injects display interactions.
@@ -720,6 +717,17 @@ public protocol MockGlassesServices : Sendable {
 
     /// Injects simulated Hey Meta voice invocations.
     var voiceInvocation: any MWDATMockDevice.MockVoiceInvocationKit { get }
+
+    /// Reports an old DWA version while enabled, so the SDK surfaces the DAT glasses-app
+    /// update-required error on session start. Disabling reports the minimum supported DWA version
+    /// again. Takes effect from the next session start and sticks to the simulated pair until it is
+    /// changed or unpaired.
+    func setDATAppUpdateRequirementEnabled(_ enabled: Bool)
+
+    /// Reports firmware below the SDK's minimum supported version while enabled. Disabling reports the
+    /// minimum supported firmware again. Takes effect when the simulated glasses next connect, so call
+    /// this before powering them on. Sticks to the simulated pair until it is changed or unpaired.
+    func setFirmwareUpdateRequirementEnabled(_ enabled: Bool)
 }
 
 /// Injects synthetic input interactions into a connected app during testing.
@@ -738,8 +746,6 @@ public protocol MockGlassesServices : Sendable {
 /// glasses.services.input.select()
 /// glasses.services.input.capture(pressType: .shortPress)
 /// ```
-///
-/// @Unpublishable
 public protocol MockInputKit : Sendable {
 
     /// Injects an upward navigation event.
@@ -825,8 +831,6 @@ extension MockInputKit {
 /// Mocks the on-glasses Motion / IMU capability for a deterministic IMU stream without glasses.
 ///
 /// Keep in sync with `ObjC_MockMotionKit`.
-///
-/// @Unpublishable
 public protocol MockMotionKit : Sendable {
 
     var isStreaming: Bool { get }
@@ -865,8 +869,6 @@ public protocol MockPermissions : Sendable {
 }
 
 /// Scripted source for the mock on-glasses Speech/ASR capability; `simulate*` events are delivered only while ``isListening``.
-///
-/// @Unpublishable
 public protocol MockSpeechKit : Sendable {
 
     var isListening: Bool { get }
@@ -909,8 +911,6 @@ extension MockSpeechKit {
 }
 
 /// Selects where a mock Speech session's transcriptions come from.
-///
-/// @Unpublishable
 public enum MockSpeechSource : Sendable {
 
     /// Deterministic events from `MockSpeechKit.simulate*` calls (default).
@@ -969,30 +969,47 @@ extension MockSpeechSource : Hashable {
 /// end-to-end testing of Voice Invocation flows using MockDeviceKit.
 public protocol MockVoiceInvocationKit : Sendable {
 
-    /// Sends a launch app action to all connected clients.
+    /// Simulates a launch app action to all connected apps.
     ///
     /// This simulates the device triggering a "start_partner_app" action, which tells the connected
     /// app that the user has invoked a voice command to launch the partner app.
     ///
-    /// - Returns: The request ID of the sent action, or nil if no clients are connected.
-    func sendLaunchAppAction() -> String?
+    /// - Returns: The request ID of the sent action, or nil if no apps are connected.
+    func simulateLaunchAppAction() -> String?
 
-    /// Sends a deliberately malformed / incomplete action to all connected clients.
+    /// Simulates a deliberately malformed / incomplete action to all connected apps.
     ///
     /// This simulates the device sending an invalid Voice Invocation payload, allowing tests to
     /// verify that the SDK surfaces the malformed message on its error stream without delivering a
     /// bogus invocation.
     ///
+    /// - Returns: The request ID of the sent action, or nil if no apps are connected.
+    func simulateIncompleteAction() -> String?
+
+    /// Whether any app is connected to receive a voice invocation.
+    var hasConnectedApps: Bool { get }
+}
+
+extension MockVoiceInvocationKit {
+
+    /// Sends a launch app action to all connected clients.
+    ///
     /// - Returns: The request ID of the sent action, or nil if no clients are connected.
-    func sendIncompleteAction() -> String?
+    @available(*, deprecated, renamed: "simulateLaunchAppAction()", message: "Use simulateLaunchAppAction(), which matches Android")
+    public func sendLaunchAppAction() -> String?
+
+    /// Sends a deliberately malformed / incomplete action to all connected clients.
+    ///
+    /// - Returns: The request ID of the sent action, or nil if no clients are connected.
+    @available(*, deprecated, renamed: "simulateIncompleteAction()", message: "Use simulateIncompleteAction(), which matches Android")
+    public func sendIncompleteAction() -> String?
 
     /// Returns true if there are connected clients.
-    var hasConnectedClients: Bool { get }
+    @available(*, deprecated, renamed: "hasConnectedApps", message: "Use hasConnectedApps, which matches Android")
+    public var hasConnectedClients: Bool { get }
 }
 
 /// A single motion measurement from the connected wearable.
-///
-/// @Unpublishable
 public struct MotionSample : Sendable, Equatable {
 
     /// Sensor timestamp in nanoseconds (monotonic, CLOCK_BOOTTIME on the device).
@@ -1036,8 +1053,6 @@ public struct MotionSample : Sendable, Equatable {
 }
 
 /// The device that produced a ``MotionSample``.
-///
-/// @Unpublishable
 @frozen public enum MotionSource : Sendable, Equatable {
 
     /// The sensors on the glasses.
@@ -1094,8 +1109,6 @@ extension MotionSource : BitwiseCopyable {
 }
 
 /// A directional navigation gesture.
-///
-/// @Unpublishable
 @frozen public enum NavDirection : Sendable, Equatable {
 
     /// An upward navigation gesture.
@@ -1155,8 +1168,6 @@ extension NavDirection : BitwiseCopyable {
 }
 
 /// A named hardware button.
-///
-/// @Unpublishable
 @objc(MWDATButtonType) @frozen public enum ObjC_ButtonType : Int, Sendable {
 
     /// The primary action button.
@@ -1222,8 +1233,6 @@ extension ObjC_ButtonType : BitwiseCopyable {
 }
 
 /// The kind of capture interaction.
-///
-/// @Unpublishable
 @objc(MWDATCapturePressType) @frozen public enum ObjC_CapturePressType : Int, Sendable {
 
     /// A single short press of the capture button. Defaults to capturing a photo.
@@ -1295,8 +1304,6 @@ extension ObjC_CapturePressType : BitwiseCopyable {
 }
 
 /// The phase of a drag interaction.
-///
-/// @Unpublishable
 @objc(MWDATDragAction) @frozen public enum ObjC_DragAction : Int, Sendable {
 
     /// The pointer went down, beginning the drag.
@@ -1368,8 +1375,6 @@ extension ObjC_DragAction : BitwiseCopyable {
 }
 
 /// The device surface that produced an input event.
-///
-/// @Unpublishable
 @objc(MWDATInputSource) @frozen public enum ObjC_InputSource : Int, Sendable, CaseIterable {
 
     /// The capacitive touchpad on the glasses.
@@ -1453,8 +1458,6 @@ extension ObjC_InputSource : BitwiseCopyable {
 }
 
 /// Objective-C bridge for configuring standalone photo capture on simulated glasses.
-///
-/// @Unpublishable
 @objc(MockCameraCaptureKit) final public class ObjC_MockCameraCaptureKit : NSObject, Sendable {
 
     /// Set the image file to return when a photo capture is triggered.
@@ -1577,36 +1580,30 @@ extension ObjC_InputSource : BitwiseCopyable {
     @objc final public let captouch: MWDATMockDevice.ObjC_MockCaptouchKit
 
     /// Configures standalone photo capture behavior for the simulated glasses.
-    ///
-    /// @Unpublishable
     @objc final public let cameraCapture: MWDATMockDevice.ObjC_MockCameraCaptureKit
 
     /// Injects synthetic Speech capability events.
-    ///
-    /// @Unpublishable
     @objc final public let speech: MWDATMockDevice.ObjC_MockSpeechKit
 
     /// Injects deterministic Motion samples.
-    ///
-    /// @Unpublishable
     @objc final public let motion: MWDATMockDevice.ObjC_MockMotionKit
 
     /// Injects synthetic Inputs capability events.
-    ///
-    /// @Unpublishable
     @objc final public let input: MWDATMockDevice.ObjC_MockInputKit
 
     @objc final public let display: MWDATMockDevice.ObjC_MockDisplayKit
 
     @objc final public let voiceInvocation: MWDATMockDevice.ObjC_MockVoiceInvocationKit
 
+    @objc final public func setDATAppUpdateRequirementEnabled(_ enabled: Bool)
+
+    @objc final public func setFirmwareUpdateRequirementEnabled(_ enabled: Bool)
+
     @objc deinit
 }
 
 /// Injects synthetic input interactions into a connected app during testing. Objective-C mirror of
 /// ``MockInputKit``.
-///
-/// @Unpublishable
 @objc(MockInputKit) final public class ObjC_MockInputKit : NSObject, Sendable {
 
     /// Injects an upward navigation event from the given source.
@@ -1640,8 +1637,6 @@ extension ObjC_InputSource : BitwiseCopyable {
 }
 
 /// Keep in sync with the `MockMotionKit` Swift protocol.
-///
-/// @Unpublishable
 @objc(MockMotionKit) final public class ObjC_MockMotionKit : NSObject, Sendable {
 
     @objc final public var isStreaming: Bool { get }
@@ -1653,8 +1648,6 @@ extension ObjC_InputSource : BitwiseCopyable {
 }
 
 /// Controls synthetic Speech events for a mock device.
-///
-/// @Unpublishable
 @objc(MockSpeechKit) final public class ObjC_MockSpeechKit : NSObject, Sendable {
 
     @objc final public var isListening: Bool { get }
@@ -1679,23 +1672,35 @@ extension ObjC_InputSource : BitwiseCopyable {
 
 @objc(MockVoiceInvocationKit) final public class ObjC_MockVoiceInvocationKit : NSObject, Sendable {
 
+    /// Simulates a launch app action to all connected apps.
+    /// - Returns: The request ID of the sent action, or nil if no apps are connected.
+    @objc final public func simulateLaunchAppAction() -> String?
+
     /// Sends a launch app action to all connected clients.
     /// - Returns: The request ID of the sent action, or nil if no clients are connected.
+    @available(*, deprecated, renamed: "simulateLaunchAppAction()")
     @objc final public func sendLaunchAppAction() -> String?
+
+    /// Simulates a deliberately malformed action to all connected apps.
+    /// - Returns: The request ID of the sent action, or nil if no apps are connected.
+    @objc final public func simulateIncompleteAction() -> String?
 
     /// Sends a deliberately malformed action to all connected clients.
     /// - Returns: The request ID of the sent action, or nil if no clients are connected.
+    @available(*, deprecated, renamed: "simulateIncompleteAction()")
     @objc final public func sendIncompleteAction() -> String?
 
+    /// Whether any app is connected to receive a voice invocation.
+    @objc final public var hasConnectedApps: Bool { get }
+
     /// Returns true if there are connected clients.
+    @available(*, deprecated, renamed: "hasConnectedApps")
     @objc final public var hasConnectedClients: Bool { get }
 
     @objc deinit
 }
 
 /// A rotation as a unit quaternion; `w` is the scalar component.
-///
-/// @Unpublishable
 public struct Quaternion : Sendable, Equatable {
 
     /// The x component of the vector part.
@@ -1742,8 +1747,6 @@ public struct Quaternion : Sendable, Equatable {
 ///
 /// Each ``TranscriptionResult`` represents either a partial (in-progress) or
 /// final transcription from the glasses' ASR engine.
-///
-/// @Unpublishable
 public struct TranscriptionResult : Sendable, Equatable {
 
     /// The recognized text (partial or final).
@@ -1776,8 +1779,6 @@ public struct TranscriptionResult : Sendable, Equatable {
 }
 
 /// A 3D vector of sensor data.
-///
-/// @Unpublishable
 public struct Vector3 : Sendable, Equatable {
 
     /// The x component.
@@ -1817,12 +1818,8 @@ public struct Vector3 : Sendable, Equatable {
 }
 
 /// Z-axis accelerometer reading for an at-rest, face-up device (one g, m/s²).
-///
-/// @Unpublishable
 public let mockMotionGravityMetersPerSecondSquared: Float
 
 /// Z-axis accelerometer reading for an at-rest, face-up device (one g, m/s²).
-///
-/// @Unpublishable
 public var mockMotionGravityMetersPerSecondSquared: Float
 

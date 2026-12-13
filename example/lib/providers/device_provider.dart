@@ -12,8 +12,10 @@ class DeviceProvider extends ChangeNotifier {
   // camera-permission auto-request) so they only fire on a genuine state
   // change, never while seeding the initial state on launch.
   bool _initialized = false;
+  String? _registrationError;
 
   bool? get hasCameraPermissionGranted => _hasCameraPermissionGranted;
+  String? get registrationError => _registrationError;
   RegistrationState? get registrationState => _registrationState;
   bool get isRegistered => _registrationState == RegistrationState.registered;
 
@@ -50,9 +52,16 @@ class DeviceProvider extends ChangeNotifier {
               notifyListeners();
             },
             onError: (dynamic error) {
-              debugPrint(
-                '[MetaWearablesDAT]Error in registration state stream: $error',
-              );
+              if (error is PlatformException && error.code == 'unauthorized') {
+                _registrationError =
+                    error.message ??
+                    'This app is not authorized to register with Meta Wearables.';
+                notifyListeners();
+              } else {
+                debugPrint(
+                  '[MetaWearablesDAT] Registration state error: $error',
+                );
+              }
             },
           );
     } catch (e) {
@@ -93,28 +102,18 @@ class DeviceProvider extends ChangeNotifier {
   Future<void> startRegistration() async {
     unawaited(HapticFeedback.mediumImpact());
 
+    if (_registrationError != null) {
+      _registrationError = null;
+      notifyListeners();
+    }
     try {
       await MetaWearablesDat.startRegistration();
     } on PlatformException catch (e) {
-      if (e.code == 'REGISTRATION_ERROR') {
-        if (e.details is int) {
-          final errorCode = e.details as int;
-          if (errorCode == 0) {
-            _registrationState = RegistrationState.registered;
-            notifyListeners();
-            return;
-          } else {
-            debugPrint(
-              '[MetaWearablesDAT]Registration error code: $errorCode - ${e.message}',
-            );
-          }
-        } else {
-          debugPrint('[MetaWearablesDAT] Registration error: ${e.message}');
-        }
+      if (e.code == 'REGISTRATION_ERROR' && e.details == 0) {
+        // iOS reports alreadyRegistered when the user repeats registration.
+        _setRegistrationState(RegistrationState.registered);
       } else {
-        debugPrint(
-          '[MetaWearablesDAT]Unexpected error during registration: $e',
-        );
+        _registrationError = e.message ?? 'Could not register this app.';
       }
       notifyListeners();
     } catch (e) {
@@ -167,6 +166,7 @@ class DeviceProvider extends ChangeNotifier {
   void _setRegistrationState(RegistrationState state) {
     final wasRegistered = _registrationState == RegistrationState.registered;
     _registrationState = state;
+    if (state == RegistrationState.registered) _registrationError = null;
 
     if (!_initialized) return;
     if (state != RegistrationState.registered || wasRegistered) return;
